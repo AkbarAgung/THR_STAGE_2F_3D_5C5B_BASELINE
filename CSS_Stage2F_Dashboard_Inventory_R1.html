@@ -1,0 +1,186 @@
+<style>
+  /* =========================================================
+   STAGE 2F.3D.4B-R1 — DASHBOARD MICRO UI POLISH
+   UI-only override. Load AFTER CSS_Stage2F_Dashboard_Inventory.
+   ========================================================= */
+
+  /* Operator-facing verified state:
+   internal contract remains data-stage2f-contract-valid=true. */
+  #stage2fDashboardInventoryTHR.stage2f-dashboard-r1-thr
+    .stage2f-dash-contract-pill-thr {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: rgba(255, 255, 255, 0.92);
+  }
+
+  /* Zero inventory is neutral — not "green active". */
+  #stage2fDashboardInventoryTHR
+    .stage2f-dash-active-pill-thr.stage2f-r1-zero-thr {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+  }
+
+  /* Positive physical inventory may use the positive state. */
+  #stage2fDashboardInventoryTHR
+    .stage2f-dash-active-pill-thr.stage2f-r1-positive-thr {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #d1fae5;
+  }
+
+  /* Slightly cleaner catalog counter. */
+  #stage2fDashboardInventoryTHR .stage2f-dash-count-pill-thr {
+    min-width: 92px;
+    padding-inline: 13px;
+  }
+
+  /* Mobile safety + density */
+  @media (max-width: 720px) {
+    #page-dashboard.stage2f-r1-mobile-safe-area-thr,
+    .ths-mobile-home.stage2f-r1-mobile-safe-area-thr {
+      padding-bottom: max(
+        118px,
+        calc(96px + env(safe-area-inset-bottom))
+      ) !important;
+    }
+
+    #stage2fDashboardInventoryTHR.stage2f-r1-mobile-compact-ready-thr {
+      gap: 12px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-contract-bar-thr {
+      gap: 9px;
+      padding: 14px 15px;
+    }
+
+    #stage2fDashboardInventoryTHR
+      .stage2f-dash-contract-bar-thr
+      > div
+      > span:last-child {
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-domain-card-thr {
+      min-height: 0;
+      padding: 17px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-domain-value-thr {
+      margin-top: 14px;
+      font-size: 38px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-domain-sub-thr {
+      margin-top: 9px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-panel-thr {
+      padding: 16px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-panel-head-thr {
+      margin-bottom: 14px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-panel-head-thr h3 {
+      font-size: 18px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-panel-head-thr p {
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    /* Core R1 mobile polish:
+     6 Product Types become a compact 2 × 3 grid. */
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-grid-thr {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 9px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-card-thr {
+      min-width: 0;
+      padding: 12px;
+      border-radius: 16px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-top-thr {
+      gap: 7px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-code-thr {
+      font-size: 9px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-top-thr strong {
+      margin-top: 3px;
+      font-size: 14px;
+      line-height: 1.2;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-active-pill-thr {
+      flex: 0 0 auto;
+      padding: 5px 7px;
+      font-size: 9px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-metrics-thr {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 5px;
+      margin-top: 11px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-metrics-thr > div {
+      padding: 7px 6px;
+      border-radius: 10px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-metrics-thr span {
+      font-size: 8px;
+      letter-spacing: 0;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-metrics-thr strong {
+      margin-top: 3px;
+      font-size: 14px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-foot-thr {
+      align-items: center;
+      margin-top: 9px;
+      padding-top: 9px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-foot-thr span {
+      font-size: 8px;
+      letter-spacing: 0;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-foot-thr strong {
+      font-size: 11px;
+      white-space: nowrap;
+    }
+  }
+
+  /* Very narrow phones: retain 2 columns but make them extra compact. */
+  @media (max-width: 390px) {
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-card-thr {
+      padding: 10px;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-top-thr {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-active-pill-thr {
+      align-self: flex-start;
+    }
+
+    #stage2fDashboardInventoryTHR .stage2f-dash-product-metrics-thr > div {
+      padding: 6px 5px;
+    }
+  }
+</style>

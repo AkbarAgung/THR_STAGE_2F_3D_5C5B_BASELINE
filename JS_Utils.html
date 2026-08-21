@@ -1,0 +1,84 @@
+<script>
+/**
+ * ================================
+ * JS_UTILS.html
+ * Utility frontend global
+ * ================================
+ */
+
+function getValue(id) {
+  const el = document.getElementById(id);
+  return el ? String(el.value || '').trim() : '';
+}
+
+function setValue(id, value) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.value = value || '';
+}
+
+function setText(id, value) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.innerText = value;
+}
+
+function showElement(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('hidden');
+}
+
+function hideElement(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('hidden');
+}
+
+function formatNumber(value) {
+  return Number(value || 0).toLocaleString('id-ID');
+}
+
+function cleanRupiah(value) {
+  return String(value || '').replace(/[^\d-]/g, '');
+}
+
+function formatRupiahInput(input) {
+  if (!input) return;
+
+  let value = String(input.value || '').replace(/[^\d]/g, '');
+
+  if (!value) {
+    input.value = '';
+    return;
+  }
+
+  input.value = Number(value).toLocaleString('id-ID');
+}
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function escapeJs(value) {
+  return String(value || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '');
+}
+
+function toNumber(value) {
+  return Number(cleanRupiah(value) || 0);
+}
+
+function safeArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+</script>

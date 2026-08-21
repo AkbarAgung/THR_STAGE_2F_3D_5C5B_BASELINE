@@ -1,0 +1,1485 @@
+<script>
+/**
+ * =========================================================
+ * JS_Receivable_Export_UX.html
+ * STAGE 2E.1D.5C.3
+ * DOWNLOAD JPG PRODUCTION INTEGRATION
+ * =========================================================
+ *
+ * LOCKED BOUNDARIES
+ * - Backend Receivable Engine tidak diubah.
+ * - Validation Layer tidak diubah.
+ * - Export Payload Adapter 5B.1 tidak diubah.
+ * - Canvas Renderer 5B.2 tidak diubah.
+ * - Frontend hanya mengatur state UX dan menampilkan hasil renderer.
+ * - Finance basis wajib APPROVED.
+ * - PUBLIC_TOP_10 tetap dilarang.
+ * - Download JPG produksi aktif pada 5C.3.
+ * - Share JPG tetap terkunci sampai 5C.4.
+ */
+
+const AGENCY_RECEIVABLE_EXPORT_UX_V2 = Object.freeze({
+  STAGE: '2E.1D.5C.3',
+  VERSION: '2E.1D.5C.3-download-ux-v1',
+  DOWNLOAD_INTERVAL_MS: 500,
+  STATES: Object.freeze({
+    IDLE: 'IDLE',
+    PREPARING_PAYLOAD: 'PREPARING_PAYLOAD',
+    RENDERING: 'RENDERING',
+    READY: 'READY',
+    DOWNLOADING: 'DOWNLOADING',
+    SHARING: 'SHARING',
+    SUCCESS: 'SUCCESS',
+    ERROR: 'ERROR'
+  }),
+  FILTER_IDS: Object.freeze([
+    'receivableMetricFilter',
+    'receivableTemplateFilter',
+    'receivablePeriodFilter',
+    'receivableStartDate',
+    'receivableEndDate',
+    'receivableTopLimit',
+    'receivableSearchInput'
+  ])
+});
+
+let agencyReceivableExportUXStateTHS = {
+  state: AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.IDLE,
+  busy: false,
+  requestId: 0,
+  request: null,
+  requestSignature: '',
+  payload: null,
+  renderResult: null,
+  previewWindow: null,
+  error: null,
+  startedAt: 0,
+  completedAt: 0,
+  lastDownloadResult: null
+};
+
+let agencyReceivableExportUXInitializedTHS_ = false;
+
+/**
+ * =========================================================
+ * PUBLIC ACTION — PREVIEW JPG
+ * =========================================================
+ */
+function startAgencyReceivablePreviewJpgTHSV2(overrides) {
+  overrides = overrides || {};
+
+  const validation = typeof validateAgencyReceivableFiltersTHSV2_ === 'function'
+    ? validateAgencyReceivableFiltersTHSV2_()
+    : { success: true, message: '' };
+
+  if (!validation.success) {
+    const validationError = new Error(
+      validation.message || 'Filter Receivable belum valid.'
+    );
+
+    setAgencyReceivableExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: validationError,
+        title: 'Preview belum dapat dibuat',
+        message: validationError.message
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  if (agencyReceivableExportUXStateTHS.busy) {
+    return Promise.resolve(null);
+  }
+
+  const previewWindow = openAgencyReceivablePreviewWindowTHSV2_();
+  if (!previewWindow) {
+    const popupError = new Error(
+      'Popup preview diblokir browser. Izinkan popup untuk Web App ini lalu coba kembali.'
+    );
+
+    setAgencyReceivableExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: popupError,
+        title: 'Preview diblokir browser',
+        message: popupError.message
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  const requestId = ++agencyReceivableExportUXStateTHS.requestId;
+  const request = buildAgencyReceivableExportUXRequestTHSV2_(overrides);
+  const signature = createAgencyReceivableExportSignatureTHSV2_(request);
+
+  agencyReceivableExportUXStateTHS.previewWindow = previewWindow;
+  agencyReceivableExportUXStateTHS.request = request;
+  agencyReceivableExportUXStateTHS.requestSignature = signature;
+  agencyReceivableExportUXStateTHS.payload = null;
+  agencyReceivableExportUXStateTHS.renderResult = null;
+  agencyReceivableExportUXStateTHS.error = null;
+  agencyReceivableExportUXStateTHS.startedAt = Date.now();
+  agencyReceivableExportUXStateTHS.completedAt = 0;
+  agencyReceivableExportUXStateTHS.lastDownloadResult = null;
+
+  setAgencyReceivableExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.PREPARING_PAYLOAD,
+    {
+      title: 'Menyiapkan data resmi',
+      message: 'Membaca Export Payload Adapter berdasarkan filter aktif.',
+      progress: 22,
+      meta: getAgencyReceivableExportRequestMetaTHSV2_(request)
+    }
+  );
+
+  if (
+    typeof fetchAgencyReceivableCanvasPayloadTHSV2 !== 'function' ||
+    typeof renderAgencyReceivableCanvasPagesTHSV2 !== 'function'
+  ) {
+    const dependencyError = new Error(
+      'Canvas Renderer 5B.2 belum tersedia. Periksa urutan include Index.html.'
+    );
+
+    renderAgencyReceivablePreviewErrorTHSV2_(previewWindow, dependencyError);
+
+    setAgencyReceivableExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: dependencyError,
+        title: 'Renderer belum tersedia',
+        message: dependencyError.message
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  return fetchAgencyReceivableCanvasPayloadTHSV2(request)
+    .then(function(payload) {
+      if (requestId !== agencyReceivableExportUXStateTHS.requestId) {
+        return null;
+      }
+
+      agencyReceivableExportUXStateTHS.payload = payload || null;
+
+      const pageCount = Number(
+        payload &&
+        payload.pagination &&
+        payload.pagination.pageCount || 0
+      );
+
+      setAgencyReceivableExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.RENDERING,
+        {
+          title: 'Merender Canvas JPG',
+          message: pageCount > 1
+            ? 'Menyiapkan ' + pageCount + ' halaman JPG landscape.'
+            : 'Menyiapkan 1 halaman JPG landscape.',
+          progress: 66,
+          meta: getAgencyReceivableExportPayloadMetaTHSV2_(payload)
+        }
+      );
+
+      updateAgencyReceivablePreviewLoadingTHSV2_(
+        previewWindow,
+        'Merender ' + Math.max(pageCount, 1) + ' halaman Canvas JPG...'
+      );
+
+      return renderAgencyReceivableCanvasPagesTHSV2(payload);
+    })
+    .then(function(renderResult) {
+      if (!renderResult) return null;
+
+      if (requestId !== agencyReceivableExportUXStateTHS.requestId) {
+        return null;
+      }
+
+      const files = Array.isArray(renderResult.files)
+        ? renderResult.files
+        : [];
+
+      if (!files.length) {
+        throw new Error('Renderer tidak menghasilkan file JPG.');
+      }
+
+      agencyReceivableExportUXStateTHS.renderResult = renderResult;
+      agencyReceivableExportUXStateTHS.completedAt = Date.now();
+
+      renderAgencyReceivablePreviewResultTHSV2_(
+        previewWindow,
+        renderResult
+      );
+
+      setAgencyReceivableExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.READY,
+        {
+          title: 'Preview JPG siap',
+          message: files.length + ' halaman berhasil dirender dan dibuka pada tab baru.',
+          progress: 100,
+          meta: getAgencyReceivableExportReadyMetaTHSV2_(renderResult)
+        }
+      );
+
+      return renderResult;
+    })
+    .catch(function(error) {
+      if (requestId !== agencyReceivableExportUXStateTHS.requestId) {
+        return null;
+      }
+
+      const normalizedError = error instanceof Error
+        ? error
+        : new Error(String(error || 'Preview JPG gagal dibuat.'));
+
+      agencyReceivableExportUXStateTHS.error = normalizedError;
+      agencyReceivableExportUXStateTHS.completedAt = Date.now();
+
+      renderAgencyReceivablePreviewErrorTHSV2_(
+        previewWindow,
+        normalizedError
+      );
+
+      setAgencyReceivableExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.ERROR,
+        {
+          error: normalizedError,
+          title: 'Preview JPG gagal',
+          message: normalizedError.message,
+          meta: getAgencyReceivableExportRequestMetaTHSV2_(request)
+        }
+      );
+
+      return null;
+    });
+}
+
+/**
+ * =========================================================
+ * PUBLIC ACTION — DOWNLOAD JPG PRODUCTION
+ * STAGE 2E.1D.5C.3
+ * =========================================================
+ *
+ * RULES
+ * - Hanya memakai renderResult yang sudah READY dari Canvas Renderer 5B.2.
+ * - Tidak memanggil backend ulang dan tidak menghitung ulang angka.
+ * - Multi-page diunduh berurutan sebagai file JPG terpisah.
+ * - Filter yang berubah otomatis membatalkan hasil lama.
+ * - Share JPG tetap terkunci sampai Stage 5C.4.
+ */
+function startAgencyReceivableDownloadJpgTHSV2(options) {
+  options = options || {};
+
+  if (agencyReceivableExportUXStateTHS.busy) {
+    return Promise.resolve(null);
+  }
+
+  let readyContext;
+  try {
+    readyContext = validateAgencyReceivableDownloadReadyTHSV2_();
+  } catch (error) {
+    const normalizedError = error instanceof Error
+      ? error
+      : new Error(String(error || 'Download JPG belum siap.'));
+
+    agencyReceivableExportUXStateTHS.error = normalizedError;
+    setAgencyReceivableExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: normalizedError,
+        title: 'Download belum dapat dijalankan',
+        message: normalizedError.message,
+        meta: 'Jalankan Preview JPG terbaru terlebih dahulu.'
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  const renderResult = readyContext.renderResult;
+  const files = readyContext.files;
+  const payload = renderResult.payload || {};
+  const startedAt = Date.now();
+  const dryRun = options.dryRun === true;
+
+  agencyReceivableExportUXStateTHS.error = null;
+  agencyReceivableExportUXStateTHS.lastDownloadResult = null;
+
+  setAgencyReceivableExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.DOWNLOADING,
+    {
+      title: dryRun ? 'Memvalidasi Download JPG' : 'Mengunduh JPG',
+      message: files.length > 1
+        ? 'Menyiapkan ' + files.length + ' file JPG secara berurutan.'
+        : 'Menyiapkan 1 file JPG untuk perangkat.',
+      progress: 12,
+      meta: getAgencyReceivableExportReadyMetaTHSV2_(renderResult),
+      downloadLabel: dryRun ? 'Validasi Download...' : 'Mengunduh...'
+    }
+  );
+
+  const downloadedFiles = [];
+  let chain = Promise.resolve();
+
+  files.forEach(function(file, index) {
+    chain = chain.then(function() {
+      const validatedFile = validateAgencyReceivableDownloadFileTHSV2_(
+        file,
+        index,
+        files.length
+      );
+
+      const progress = 18 + Math.round(((index + 1) / files.length) * 70);
+
+      setAgencyReceivableExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.DOWNLOADING,
+        {
+          title: dryRun ? 'Memvalidasi Download JPG' : 'Mengunduh JPG',
+          message: (dryRun ? 'Memeriksa ' : 'Mengunduh ') +
+            'halaman ' + (index + 1) + ' dari ' + files.length + '.',
+          progress: progress,
+          meta: validatedFile.fileName,
+          downloadLabel: dryRun ? 'Validasi Download...' : 'Mengunduh...'
+        }
+      );
+
+      if (!dryRun) {
+        triggerAgencyReceivableBlobDownloadTHSV2_(validatedFile);
+      }
+
+      downloadedFiles.push({
+        fileName: validatedFile.fileName,
+        size: validatedFile.blob.size,
+        type: validatedFile.blob.type || 'image/jpeg',
+        page: index + 1
+      });
+
+      if (index < files.length - 1) {
+        return delayAgencyReceivableExportUXTHSV2_(
+          AGENCY_RECEIVABLE_EXPORT_UX_V2.DOWNLOAD_INTERVAL_MS
+        );
+      }
+
+      return null;
+    });
+  });
+
+  return chain
+    .then(function() {
+      const result = {
+        success: true,
+        stage: AGENCY_RECEIVABLE_EXPORT_UX_V2.STAGE,
+        version: AGENCY_RECEIVABLE_EXPORT_UX_V2.VERSION,
+        mode: dryRun ? 'DRY_RUN' : 'PRODUCTION_DOWNLOAD',
+        metric: payload.scope && payload.scope.metric || '',
+        template: payload.scope && payload.scope.template || '',
+        financeBasis: payload.scope && payload.scope.financeBasis || '',
+        gateStatus: payload.integrity && payload.integrity.gateStatus || '',
+        expectedFileCount: files.length,
+        downloadedFileCount: downloadedFiles.length,
+        downloadedFiles: downloadedFiles,
+        publicTop10Absent:
+          payload.scope && payload.scope.template !== 'PUBLIC_TOP_10',
+        durationMs: Date.now() - startedAt,
+        errors: []
+      };
+
+      agencyReceivableExportUXStateTHS.lastDownloadResult = result;
+      agencyReceivableExportUXStateTHS.completedAt = Date.now();
+
+      setAgencyReceivableExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.SUCCESS,
+        {
+          title: dryRun ? 'Validasi download berhasil' : 'Download JPG selesai',
+          message: dryRun
+            ? downloadedFiles.length + ' file JPG valid dan siap diunduh.'
+            : downloadedFiles.length + ' file JPG dikirim ke browser.',
+          progress: 100,
+          meta: dryRun
+            ? 'Tidak ada file yang benar-benar diunduh pada mode test.'
+            : 'Browser mungkin meminta izin apabila file lebih dari satu.',
+          downloadLabel: 'Download Ulang'
+        }
+      );
+
+      return result;
+    })
+    .catch(function(error) {
+      const normalizedError = error instanceof Error
+        ? error
+        : new Error(String(error || 'Download JPG gagal.'));
+
+      const result = {
+        success: false,
+        stage: AGENCY_RECEIVABLE_EXPORT_UX_V2.STAGE,
+        version: AGENCY_RECEIVABLE_EXPORT_UX_V2.VERSION,
+        mode: dryRun ? 'DRY_RUN' : 'PRODUCTION_DOWNLOAD',
+        expectedFileCount: files.length,
+        downloadedFileCount: downloadedFiles.length,
+        downloadedFiles: downloadedFiles,
+        durationMs: Date.now() - startedAt,
+        errors: [normalizedError.message]
+      };
+
+      agencyReceivableExportUXStateTHS.error = normalizedError;
+      agencyReceivableExportUXStateTHS.lastDownloadResult = result;
+      agencyReceivableExportUXStateTHS.completedAt = Date.now();
+
+      setAgencyReceivableExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.ERROR,
+        {
+          error: normalizedError,
+          title: 'Download JPG gagal',
+          message: normalizedError.message,
+          meta: downloadedFiles.length + ' dari ' + files.length + ' file diproses.'
+        }
+      );
+
+      return result;
+    });
+}
+
+function validateAgencyReceivableDownloadReadyTHSV2_() {
+  const renderResult = agencyReceivableExportUXStateTHS.renderResult;
+  const files = renderResult && Array.isArray(renderResult.files)
+    ? renderResult.files
+    : [];
+
+  if (!renderResult || renderResult.success !== true || !files.length) {
+    throw new Error('Belum ada hasil JPG aktif. Jalankan Preview JPG terlebih dahulu.');
+  }
+
+  const currentRequest = buildAgencyReceivableExportUXRequestTHSV2_({});
+  const currentSignature = createAgencyReceivableExportSignatureTHSV2_(
+    currentRequest
+  );
+
+  if (
+    !agencyReceivableExportUXStateTHS.requestSignature ||
+    currentSignature !== agencyReceivableExportUXStateTHS.requestSignature
+  ) {
+    throw new Error('Filter telah berubah. Buat Preview JPG terbaru sebelum download.');
+  }
+
+  const payload = renderResult.payload || {};
+  const financeBasis = payload.scope && payload.scope.financeBasis || '';
+  const template = payload.scope && payload.scope.template || '';
+  const gateStatus = payload.integrity && payload.integrity.gateStatus || '';
+
+  if (financeBasis !== 'APPROVED') {
+    throw new Error('Download hanya diizinkan untuk Finance APPROVED.');
+  }
+
+  if (template === 'PUBLIC_TOP_10') {
+    throw new Error('Template PUBLIC_TOP_10 dilarang untuk export Receivable.');
+  }
+
+  if (gateStatus === 'FAIL') {
+    throw new Error('Download diblokir karena integrity gate berstatus FAIL.');
+  }
+
+  return {
+    renderResult: renderResult,
+    files: files,
+    payload: payload,
+    currentRequest: currentRequest,
+    currentSignature: currentSignature
+  };
+}
+
+function validateAgencyReceivableDownloadFileTHSV2_(file, index, total) {
+  if (!file) {
+    throw new Error('File JPG halaman ' + (index + 1) + ' tidak tersedia.');
+  }
+
+  let blob = file.blob;
+  if (!(blob instanceof Blob) || blob.size <= 0) {
+    blob = convertAgencyReceivableDataUrlToBlobTHSV2_(file.dataUrl || '');
+  }
+
+  if (!(blob instanceof Blob) || blob.size <= 0) {
+    throw new Error('Blob JPG halaman ' + (index + 1) + ' kosong.');
+  }
+
+  const fileName = normalizeAgencyReceivableDownloadFileNameTHSV2_(
+    file.fileName,
+    index,
+    total
+  );
+
+  return {
+    blob: blob,
+    fileName: fileName,
+    dataUrl: file.dataUrl || '',
+    page: index + 1,
+    pageCount: total
+  };
+}
+
+function triggerAgencyReceivableBlobDownloadTHSV2_(file) {
+  const urlApi = window.URL || window.webkitURL;
+  if (!urlApi || typeof urlApi.createObjectURL !== 'function') {
+    throw new Error('Browser tidak mendukung Object URL untuk download JPG.');
+  }
+
+  const objectUrl = urlApi.createObjectURL(file.blob);
+  const anchor = document.createElement('a');
+
+  anchor.href = objectUrl;
+  anchor.download = file.fileName;
+  anchor.rel = 'noopener';
+  anchor.style.display = 'none';
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+
+  window.setTimeout(function() {
+    try {
+      urlApi.revokeObjectURL(objectUrl);
+    } catch (ignore) {}
+  }, 1800);
+}
+
+function convertAgencyReceivableDataUrlToBlobTHSV2_(dataUrl) {
+  const match = String(dataUrl || '').match(
+    /^data:(image\/jpeg);base64,(.+)$/
+  );
+
+  if (!match) {
+    throw new Error('Data URL JPG tidak valid.');
+  }
+
+  const binary = window.atob(match[2]);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+
+  return new Blob([bytes], { type: match[1] });
+}
+
+function normalizeAgencyReceivableDownloadFileNameTHSV2_(value, index, total) {
+  let fileName = String(value || '').trim();
+
+  if (!fileName) {
+    const page = String(index + 1).padStart(2, '0');
+    const pages = String(total).padStart(2, '0');
+    fileName = 'Piutang_Collection_Agency_THS_Page_' + page + '_of_' + pages + '.jpg';
+  }
+
+  fileName = fileName
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_');
+
+  if (!/\.jpe?g$/i.test(fileName)) {
+    fileName += '.jpg';
+  }
+
+  return fileName;
+}
+
+function delayAgencyReceivableExportUXTHSV2_(durationMs) {
+  return new Promise(function(resolve) {
+    window.setTimeout(resolve, Math.max(0, Number(durationMs || 0)));
+  });
+}
+
+/**
+ * =========================================================
+ * STATE CONTROLLER
+ * =========================================================
+ */
+function setAgencyReceivableExportUXStateTHSV2_(nextState, options) {
+  options = options || {};
+
+  const states = AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES;
+  const allowedStates = Object.keys(states).map(function(key) {
+    return states[key];
+  });
+
+  const safeState = allowedStates.indexOf(nextState) >= 0
+    ? nextState
+    : states.ERROR;
+
+  const busyStates = [
+    states.PREPARING_PAYLOAD,
+    states.RENDERING,
+    states.DOWNLOADING,
+    states.SHARING
+  ];
+
+  agencyReceivableExportUXStateTHS.state = safeState;
+  agencyReceivableExportUXStateTHS.busy =
+    busyStates.indexOf(safeState) >= 0;
+
+  if (options.error !== undefined) {
+    agencyReceivableExportUXStateTHS.error = options.error;
+  }
+
+  renderAgencyReceivableExportUXStateTHSV2_(safeState, options);
+  return agencyReceivableExportUXStateTHS;
+}
+
+function renderAgencyReceivableExportUXStateTHSV2_(state, options) {
+  options = options || {};
+
+  const states = AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES;
+  const status = document.getElementById('receivableExportStatus');
+  const icon = document.getElementById('receivableExportStatusIcon');
+  const title = document.getElementById('receivableExportStatusTitle');
+  const message = document.getElementById('receivableExportStatusMessage');
+  const meta = document.getElementById('receivableExportStatusMeta');
+  const progressWrap = document.getElementById('receivableExportProgress');
+  const progressBar = document.getElementById('receivableExportProgressBar');
+  const progressText = document.getElementById('receivableExportProgressText');
+  const previewButton = document.getElementById('receivablePreviewJpgButton');
+  const previewLabel = document.getElementById('receivablePreviewJpgButtonLabel');
+  const downloadButton = document.getElementById('receivableDownloadJpgButton');
+  const downloadLabel = document.getElementById('receivableDownloadJpgButtonLabel');
+  const shareButton = document.getElementById('receivableShareJpgButton');
+  const resetButton = document.getElementById('receivableExportStatusReset');
+
+  const stateConfig = {
+    IDLE: {
+      className: 'is-idle',
+      icon: 'JPG',
+      title: 'Export JPG siap digunakan',
+      message: 'Preview memakai filter aktif dan data resmi Finance Approved.',
+      progress: 0,
+      label: 'Preview JPG'
+    },
+    PREPARING_PAYLOAD: {
+      className: 'is-loading',
+      icon: '…',
+      title: 'Menyiapkan data resmi',
+      message: 'Membaca Export Payload Adapter.',
+      progress: 22,
+      label: 'Menyiapkan Data...'
+    },
+    RENDERING: {
+      className: 'is-loading',
+      icon: '◌',
+      title: 'Merender Canvas JPG',
+      message: 'Menyusun halaman report landscape.',
+      progress: 66,
+      label: 'Merender JPG...'
+    },
+    READY: {
+      className: 'is-ready',
+      icon: '✓',
+      title: 'Preview JPG siap',
+      message: 'Hasil renderer telah dibuka pada tab baru.',
+      progress: 100,
+      label: 'Preview Ulang'
+    },
+    DOWNLOADING: {
+      className: 'is-loading',
+      icon: '⇩',
+      title: 'Mengunduh JPG',
+      message: 'Menyiapkan file untuk perangkat.',
+      progress: 80,
+      label: 'Preview JPG'
+    },
+    SHARING: {
+      className: 'is-loading',
+      icon: '↗',
+      title: 'Menyiapkan Share',
+      message: 'Menyiapkan file untuk native share sheet.',
+      progress: 80,
+      label: 'Preview JPG'
+    },
+    SUCCESS: {
+      className: 'is-ready',
+      icon: '✓',
+      title: 'Export selesai',
+      message: 'Aksi export berhasil diselesaikan.',
+      progress: 100,
+      label: 'Preview Ulang'
+    },
+    ERROR: {
+      className: 'is-error',
+      icon: '!',
+      title: 'Export JPG gagal',
+      message: 'Terjadi kesalahan saat menyiapkan export.',
+      progress: 0,
+      label: 'Coba Preview Lagi'
+    }
+  };
+
+  const config = stateConfig[state] || stateConfig.ERROR;
+  const progress = clampAgencyReceivableExportProgressTHSV2_(
+    options.progress === undefined
+      ? config.progress
+      : options.progress
+  );
+
+  if (status) {
+    status.classList.remove(
+      'hidden',
+      'is-idle',
+      'is-loading',
+      'is-ready',
+      'is-error'
+    );
+    status.classList.add(config.className);
+    status.setAttribute('data-export-state', state);
+    status.setAttribute(
+      'aria-busy',
+      agencyReceivableExportUXStateTHS.busy ? 'true' : 'false'
+    );
+  }
+
+  if (icon) icon.textContent = options.icon || config.icon;
+  if (title) title.textContent = options.title || config.title;
+  if (message) message.textContent = options.message || config.message;
+  if (meta) meta.textContent = options.meta || '';
+
+  if (progressWrap) {
+    progressWrap.classList.toggle(
+      'hidden',
+      state === states.IDLE || state === states.ERROR
+    );
+    progressWrap.setAttribute('aria-valuenow', String(progress));
+  }
+
+  if (progressBar) {
+    progressBar.style.width = progress + '%';
+  }
+
+  if (progressText) {
+    progressText.textContent = progress + '%';
+  }
+
+  if (previewButton) {
+    previewButton.disabled = agencyReceivableExportUXStateTHS.busy;
+    previewButton.setAttribute(
+      'aria-busy',
+      agencyReceivableExportUXStateTHS.busy ? 'true' : 'false'
+    );
+  }
+
+  if (previewLabel) {
+    previewLabel.textContent = options.buttonLabel || config.label;
+  }
+
+  const hasDownloadResult = !!(
+    agencyReceivableExportUXStateTHS.renderResult &&
+    agencyReceivableExportUXStateTHS.renderResult.success === true &&
+    Array.isArray(agencyReceivableExportUXStateTHS.renderResult.files) &&
+    agencyReceivableExportUXStateTHS.renderResult.files.length
+  );
+
+  const downloadReady = hasDownloadResult &&
+    !agencyReceivableExportUXStateTHS.busy &&
+    state !== states.IDLE &&
+    state !== states.ERROR;
+
+  if (downloadButton) {
+    downloadButton.disabled = !downloadReady;
+    downloadButton.classList.toggle('is-locked', !downloadReady);
+    downloadButton.setAttribute('aria-disabled', downloadReady ? 'false' : 'true');
+    downloadButton.setAttribute(
+      'aria-busy',
+      state === states.DOWNLOADING ? 'true' : 'false'
+    );
+    downloadButton.title = downloadReady
+      ? 'Download seluruh halaman JPG hasil Preview aktif.'
+      : 'Jalankan Preview JPG terbaru terlebih dahulu.';
+  }
+
+  if (downloadLabel) {
+    downloadLabel.textContent = options.downloadLabel ||
+      (downloadReady ? 'Download JPG' : 'Download JPG');
+  }
+
+  if (shareButton) {
+    shareButton.disabled = true;
+    shareButton.classList.add('is-locked');
+    shareButton.setAttribute('aria-disabled', 'true');
+  }
+
+  if (resetButton) {
+    resetButton.disabled = agencyReceivableExportUXStateTHS.busy;
+  }
+}
+
+function resetAgencyReceivableExportUXTHSV2() {
+  agencyReceivableExportUXStateTHS.requestId += 1;
+  agencyReceivableExportUXStateTHS.state =
+    AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.IDLE;
+  agencyReceivableExportUXStateTHS.busy = false;
+  agencyReceivableExportUXStateTHS.request = null;
+  agencyReceivableExportUXStateTHS.requestSignature = '';
+  agencyReceivableExportUXStateTHS.payload = null;
+  agencyReceivableExportUXStateTHS.renderResult = null;
+  agencyReceivableExportUXStateTHS.previewWindow = null;
+  agencyReceivableExportUXStateTHS.error = null;
+  agencyReceivableExportUXStateTHS.startedAt = 0;
+  agencyReceivableExportUXStateTHS.completedAt = 0;
+  agencyReceivableExportUXStateTHS.lastDownloadResult = null;
+
+  setAgencyReceivableExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.IDLE
+  );
+}
+
+function markAgencyReceivableExportUXDirtyTHSV2_() {
+  if (agencyReceivableExportUXStateTHS.busy) return;
+
+  agencyReceivableExportUXStateTHS.request = null;
+  agencyReceivableExportUXStateTHS.requestSignature = '';
+  agencyReceivableExportUXStateTHS.payload = null;
+  agencyReceivableExportUXStateTHS.renderResult = null;
+  agencyReceivableExportUXStateTHS.error = null;
+  agencyReceivableExportUXStateTHS.lastDownloadResult = null;
+
+  setAgencyReceivableExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.IDLE,
+    {
+      title: 'Filter export berubah',
+      message: 'Jalankan Preview JPG untuk membuat hasil terbaru.',
+      meta: 'Cache render sebelumnya tidak digunakan.'
+    }
+  );
+}
+
+/**
+ * =========================================================
+ * PREVIEW WINDOW
+ * =========================================================
+ */
+function openAgencyReceivablePreviewWindowTHSV2_() {
+  const previewWindow = window.open('', '_blank');
+
+  if (!previewWindow) return null;
+
+  previewWindow.document.open();
+  previewWindow.document.write(
+    '<!doctype html>' +
+    '<html lang="id">' +
+    '<head>' +
+      '<meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>Receivable JPG Preview</title>' +
+      '<style>' +
+        ':root{color-scheme:dark}' +
+        '*{box-sizing:border-box}' +
+        'body{margin:0;background:#071711;color:#f8fafc;font-family:Arial,Helvetica,sans-serif}' +
+        '.preview-shell{min-height:100vh;padding:24px}' +
+        '.preview-head{position:sticky;top:16px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 auto 24px;max-width:1660px;padding:18px 20px;border:1px solid rgba(255,255,255,.11);border-radius:20px;background:rgba(4,27,20,.92);box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(16px)}' +
+        '.preview-eyebrow{color:#e6c767;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}' +
+        '.preview-title{margin:5px 0 0;font-size:20px}' +
+        '.preview-meta{margin-top:5px;color:rgba(255,255,255,.65);font-size:12px}' +
+        '.preview-badge{flex:0 0 auto;padding:9px 13px;border:1px solid rgba(35,197,116,.35);border-radius:999px;color:#9ff0c5;background:rgba(15,122,74,.16);font-size:12px;font-weight:800}' +
+        '.preview-root{display:grid;gap:26px;max-width:1660px;margin:0 auto}' +
+        '.preview-card{padding:14px;border:1px solid rgba(255,255,255,.10);border-radius:22px;background:#0d261d;box-shadow:0 24px 70px rgba(0,0,0,.25)}' +
+        '.preview-card-meta{display:flex;justify-content:space-between;gap:14px;margin:0 0 11px;padding:0 3px;color:rgba(255,255,255,.70);font-size:12px}' +
+        '.preview-card img{display:block;width:100%;height:auto;border-radius:14px;background:#fff}' +
+        '.preview-loading,.preview-error{max-width:760px;margin:15vh auto 0;padding:28px;border:1px solid rgba(255,255,255,.10);border-radius:22px;background:#0d261d;text-align:center}' +
+        '.preview-spinner{width:38px;height:38px;margin:0 auto 15px;border:3px solid rgba(255,255,255,.14);border-top-color:#e6c767;border-radius:50%;animation:spin .8s linear infinite}' +
+        '.preview-error{border-color:rgba(248,113,113,.35);background:#2a1515}' +
+        '.preview-error strong{display:block;margin-bottom:8px;color:#fecaca;font-size:18px}' +
+        '.preview-error span{color:#fca5a5;line-height:1.55}' +
+        '@keyframes spin{to{transform:rotate(360deg)}}' +
+        '@media(max-width:760px){.preview-shell{padding:10px}.preview-head{top:8px;align-items:flex-start;padding:14px;border-radius:16px}.preview-title{font-size:16px}.preview-card{padding:7px;border-radius:15px}.preview-card img{border-radius:10px}.preview-card-meta{font-size:10px}}' +
+      '</style>' +
+    '</head>' +
+    '<body>' +
+      '<main class="preview-shell">' +
+        '<header class="preview-head">' +
+          '<div>' +
+            '<div class="preview-eyebrow">Agency Receivable & Collection</div>' +
+            '<h1 class="preview-title" id="receivablePreviewTitle">Menyiapkan Preview JPG</h1>' +
+            '<div class="preview-meta" id="receivablePreviewMeta">Membaca data resmi Finance Approved...</div>' +
+          '</div>' +
+          '<div class="preview-badge" id="receivablePreviewBadge">PROCESSING</div>' +
+        '</header>' +
+        '<div class="preview-root" id="receivablePreviewRoot">' +
+          '<div class="preview-loading">' +
+            '<div class="preview-spinner"></div>' +
+            '<strong id="receivablePreviewLoadingText">Menyiapkan payload export...</strong>' +
+          '</div>' +
+        '</div>' +
+      '</main>' +
+    '</body>' +
+    '</html>'
+  );
+  previewWindow.document.close();
+
+  return previewWindow;
+}
+
+function updateAgencyReceivablePreviewLoadingTHSV2_(previewWindow, text) {
+  if (!previewWindow || previewWindow.closed) return;
+
+  const loadingText = previewWindow.document.getElementById(
+    'receivablePreviewLoadingText'
+  );
+
+  if (loadingText) {
+    loadingText.textContent = text || 'Merender Canvas JPG...';
+  }
+}
+
+function renderAgencyReceivablePreviewResultTHSV2_(previewWindow, renderResult) {
+  if (!previewWindow || previewWindow.closed) {
+    throw new Error('Tab preview ditutup sebelum proses render selesai.');
+  }
+
+  const payload = renderResult.payload || {};
+  const scope = payload.scope || {};
+  const metadata = payload.metadata || {};
+  const files = Array.isArray(renderResult.files)
+    ? renderResult.files
+    : [];
+
+  const title = previewWindow.document.getElementById(
+    'receivablePreviewTitle'
+  );
+  const meta = previewWindow.document.getElementById(
+    'receivablePreviewMeta'
+  );
+  const badge = previewWindow.document.getElementById(
+    'receivablePreviewBadge'
+  );
+  const root = previewWindow.document.getElementById(
+    'receivablePreviewRoot'
+  );
+
+  if (title) {
+    title.textContent =
+      scope.metricLabel ||
+      metadata.reportTitle ||
+      'Receivable JPG Preview';
+  }
+
+  if (meta) {
+    meta.textContent = [
+      metadata.projectName || 'The Halimun Salak',
+      scope.periodLabel || '',
+      scope.templateLabel || scope.template || '',
+      'Finance ' + (scope.financeBasis || 'APPROVED')
+    ].filter(Boolean).join(' · ');
+  }
+
+  if (badge) {
+    badge.textContent = files.length + ' PAGE' + (files.length > 1 ? 'S' : '');
+  }
+
+  if (!root) {
+    throw new Error('Preview root tidak tersedia pada tab baru.');
+  }
+
+  root.innerHTML = '';
+
+  files.forEach(function(file, index) {
+    const card = previewWindow.document.createElement('article');
+    card.className = 'preview-card';
+
+    const cardMeta = previewWindow.document.createElement('div');
+    cardMeta.className = 'preview-card-meta';
+
+    const pageLabel = previewWindow.document.createElement('strong');
+    pageLabel.textContent =
+      'Halaman ' + (index + 1) + ' dari ' + files.length;
+
+    const fileName = previewWindow.document.createElement('span');
+    fileName.textContent = file.fileName || ('Page_' + (index + 1) + '.jpg');
+
+    const image = previewWindow.document.createElement('img');
+    image.src = file.dataUrl;
+    image.alt = file.fileName || ('Receivable JPG halaman ' + (index + 1));
+    image.loading = index === 0 ? 'eager' : 'lazy';
+
+    cardMeta.appendChild(pageLabel);
+    cardMeta.appendChild(fileName);
+    card.appendChild(cardMeta);
+    card.appendChild(image);
+    root.appendChild(card);
+  });
+
+  previewWindow.document.title =
+    (scope.metricLabel || 'Receivable') + ' — JPG Preview';
+
+  try {
+    previewWindow.focus();
+  } catch (error) {
+    // Browser boleh menolak focus; preview tetap valid.
+  }
+}
+
+function renderAgencyReceivablePreviewErrorTHSV2_(previewWindow, error) {
+  if (!previewWindow || previewWindow.closed) return;
+
+  const badge = previewWindow.document.getElementById(
+    'receivablePreviewBadge'
+  );
+  const title = previewWindow.document.getElementById(
+    'receivablePreviewTitle'
+  );
+  const meta = previewWindow.document.getElementById(
+    'receivablePreviewMeta'
+  );
+  const root = previewWindow.document.getElementById(
+    'receivablePreviewRoot'
+  );
+
+  if (badge) badge.textContent = 'ERROR';
+  if (title) title.textContent = 'Preview JPG gagal';
+  if (meta) meta.textContent = 'Periksa filter, koneksi, dan izin popup browser.';
+
+  if (root) {
+    root.innerHTML =
+      '<div class="preview-error">' +
+        '<strong>Preview tidak berhasil dibuat</strong>' +
+        '<span>' +
+          escapeAgencyReceivableExportUXHtmlTHSV2_(
+            error && error.message
+              ? error.message
+              : String(error || 'Unknown error')
+          ) +
+        '</span>' +
+      '</div>';
+  }
+}
+
+/**
+ * =========================================================
+ * REQUEST, SIGNATURE & META
+ * =========================================================
+ */
+function buildAgencyReceivableExportUXRequestTHSV2_(overrides) {
+  let request = {};
+
+  if (typeof buildAgencyReceivableCanvasRequestTHSV2_ === 'function') {
+    request = buildAgencyReceivableCanvasRequestTHSV2_(overrides || {});
+  } else if (typeof buildAgencyReceivableFilterPayloadTHSV2_ === 'function') {
+    request = Object.assign(
+      {},
+      buildAgencyReceivableFilterPayloadTHSV2_() || {},
+      overrides || {}
+    );
+  } else {
+    request = Object.assign({}, overrides || {});
+  }
+
+  request.metric = String(
+    request.metric || 'RECEIVABLE_OUTSTANDING'
+  ).toUpperCase();
+
+  request.template = String(
+    request.template || 'MANAGERIAL_TOP'
+  ).toUpperCase();
+
+  request.includeUnitRows = false;
+
+  if (request.template === 'PUBLIC_TOP_10') {
+    request.template = 'MANAGERIAL_TOP';
+  }
+
+  return request;
+}
+
+function createAgencyReceivableExportSignatureTHSV2_(request) {
+  const ordered = {};
+  Object.keys(request || {}).sort().forEach(function(key) {
+    ordered[key] = request[key];
+  });
+  return JSON.stringify(ordered);
+}
+
+function getAgencyReceivableExportRequestMetaTHSV2_(request) {
+  return [
+    getAgencyReceivableExportMetricLabelTHSV2_(request.metric),
+    getAgencyReceivableExportTemplateLabelTHSV2_(request.template),
+    getAgencyReceivableExportPeriodLabelTHSV2_(request.period)
+  ].filter(Boolean).join(' · ');
+}
+
+function getAgencyReceivableExportPayloadMetaTHSV2_(payload) {
+  const scope = payload && payload.scope || {};
+  const integrity = payload && payload.integrity || {};
+  const pagination = payload && payload.pagination || {};
+
+  return [
+    scope.metricLabel || getAgencyReceivableExportMetricLabelTHSV2_(scope.metric),
+    scope.templateLabel || getAgencyReceivableExportTemplateLabelTHSV2_(scope.template),
+    scope.periodLabel || '',
+    'Gate ' + (integrity.gateStatus || 'PASS'),
+    Number(pagination.pageCount || 0) + ' halaman'
+  ].filter(Boolean).join(' · ');
+}
+
+function getAgencyReceivableExportReadyMetaTHSV2_(renderResult) {
+  const payload = renderResult && renderResult.payload || {};
+  const scope = payload.scope || {};
+  const files = Array.isArray(renderResult && renderResult.files)
+    ? renderResult.files
+    : [];
+  const duration = agencyReceivableExportUXStateTHS.startedAt
+    ? Math.max(0, Date.now() - agencyReceivableExportUXStateTHS.startedAt)
+    : 0;
+
+  return [
+    scope.metricLabel || getAgencyReceivableExportMetricLabelTHSV2_(scope.metric),
+    scope.periodLabel || '',
+    files.length + ' file JPG',
+    formatAgencyReceivableExportDurationTHSV2_(duration)
+  ].filter(Boolean).join(' · ');
+}
+
+function getAgencyReceivableExportMetricLabelTHSV2_(metric) {
+  const labels = {
+    RECEIVABLE_OUTSTANDING: 'Sisa Piutang',
+    COLLECTED_RECEIVABLE: 'Piutang Tertagih',
+    COLLECTION_RATE: 'Collection Rate'
+  };
+  return labels[String(metric || '').toUpperCase()] || 'Receivable';
+}
+
+function getAgencyReceivableExportTemplateLabelTHSV2_(template) {
+  return String(template || '').toUpperCase() === 'FULL_RANKING'
+    ? 'Full Ranking'
+    : 'Managerial Top';
+}
+
+function getAgencyReceivableExportPeriodLabelTHSV2_(period) {
+  const labels = {
+    all: 'Semua Data',
+    today: 'Hari Ini',
+    yesterday: 'Kemarin',
+    last7: '7 Hari Terakhir',
+    last30: '30 Hari Terakhir',
+    lastMonth: 'Bulan Lalu',
+    custom: 'Custom Tanggal'
+  };
+  return labels[period] || period || '';
+}
+
+function formatAgencyReceivableExportDurationTHSV2_(durationMs) {
+  const seconds = Number(durationMs || 0) / 1000;
+  return seconds < 1
+    ? Math.round(Number(durationMs || 0)) + ' ms'
+    : seconds.toLocaleString('id-ID', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      }) + ' detik';
+}
+
+function clampAgencyReceivableExportProgressTHSV2_(value) {
+  return Math.max(0, Math.min(Number(value || 0), 100));
+}
+
+/**
+ * =========================================================
+ * INITIALIZATION & DIAGNOSTIC
+ * =========================================================
+ */
+function initializeAgencyReceivableExportUXTHSV2() {
+  if (agencyReceivableExportUXInitializedTHS_) return;
+
+  agencyReceivableExportUXInitializedTHS_ = true;
+
+  AGENCY_RECEIVABLE_EXPORT_UX_V2.FILTER_IDS.forEach(function(id) {
+    const element = document.getElementById(id);
+    if (!element) return;
+
+    const eventName = id === 'receivableSearchInput'
+      ? 'input'
+      : 'change';
+
+    element.addEventListener(
+      eventName,
+      markAgencyReceivableExportUXDirtyTHSV2_
+    );
+  });
+
+  setAgencyReceivableExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.IDLE
+  );
+}
+
+function testAgencyReceivableExportUXTHSV2() {
+  const requiredIds = [
+    'receivableExportWorkspace',
+    'receivablePreviewJpgButton',
+    'receivableDownloadJpgButton',
+    'receivableShareJpgButton',
+    'receivableExportStatus',
+    'receivableExportStatusTitle',
+    'receivableExportStatusMessage',
+    'receivableExportStatusMeta',
+    'receivableExportProgress',
+    'receivableExportProgressBar',
+    'receivableExportProgressText',
+    'receivableExportStatusReset'
+  ];
+
+  const requiredFunctions = [
+    'startAgencyReceivablePreviewJpgTHSV2',
+    'startAgencyReceivableDownloadJpgTHSV2',
+    'setAgencyReceivableExportUXStateTHSV2_',
+    'resetAgencyReceivableExportUXTHSV2',
+    'initializeAgencyReceivableExportUXTHSV2'
+  ];
+
+  const missingIds = requiredIds.filter(function(id) {
+    return !document.getElementById(id);
+  });
+
+  const duplicateIds = requiredIds.filter(function(id) {
+    return document.querySelectorAll('#' + id).length > 1;
+  });
+
+  const missingFunctions = requiredFunctions.filter(function(name) {
+    return typeof window[name] !== 'function';
+  });
+
+  const rendererReady = (
+    typeof fetchAgencyReceivableCanvasPayloadTHSV2 === 'function' &&
+    typeof renderAgencyReceivableCanvasPagesTHSV2 === 'function'
+  );
+
+  const downloadButton = document.getElementById('receivableDownloadJpgButton');
+  const hasRenderResult = !!(
+    agencyReceivableExportUXStateTHS.renderResult &&
+    agencyReceivableExportUXStateTHS.renderResult.success === true
+  );
+  const downloadControlled = !!(
+    downloadButton &&
+    typeof startAgencyReceivableDownloadJpgTHSV2 === 'function' &&
+    downloadButton.disabled === !hasRenderResult
+  );
+  const downloadReady = !!(downloadButton && !downloadButton.disabled);
+
+  const shareLocked = !!(
+    document.getElementById('receivableShareJpgButton') &&
+    document.getElementById('receivableShareJpgButton').disabled
+  );
+
+  const result = {
+    success:
+      !missingIds.length &&
+      !duplicateIds.length &&
+      !missingFunctions.length &&
+      rendererReady &&
+      downloadControlled &&
+      shareLocked,
+
+    stage: AGENCY_RECEIVABLE_EXPORT_UX_V2.STAGE,
+    version: AGENCY_RECEIVABLE_EXPORT_UX_V2.VERSION,
+    missingIds: missingIds,
+    duplicateIds: duplicateIds,
+    missingFunctions: missingFunctions,
+    rendererReady: rendererReady,
+    previewReady:
+      typeof startAgencyReceivablePreviewJpgTHSV2 === 'function',
+    downloadIntegrated:
+      typeof startAgencyReceivableDownloadJpgTHSV2 === 'function',
+    downloadControlled: downloadControlled,
+    downloadReady: downloadReady,
+    shareLocked: shareLocked,
+    currentState: agencyReceivableExportUXStateTHS.state
+  };
+
+  console.table(result);
+  return result;
+}
+
+function testAgencyReceivablePreviewIntegrationTHSV2(overrides) {
+  const startedAt = Date.now();
+
+  return startAgencyReceivablePreviewJpgTHSV2(overrides || {})
+    .then(function(renderResult) {
+      const files = renderResult && Array.isArray(renderResult.files)
+        ? renderResult.files
+        : [];
+
+      const payload = renderResult && renderResult.payload || {};
+      const result = {
+        success:
+          !!renderResult &&
+          renderResult.success === true &&
+          files.length > 0 &&
+          agencyReceivableExportUXStateTHS.state ===
+            AGENCY_RECEIVABLE_EXPORT_UX_V2.STATES.READY,
+
+        stage: AGENCY_RECEIVABLE_EXPORT_UX_V2.STAGE,
+        version: AGENCY_RECEIVABLE_EXPORT_UX_V2.VERSION,
+        state: agencyReceivableExportUXStateTHS.state,
+        metric: payload.scope && payload.scope.metric || '',
+        template: payload.scope && payload.scope.template || '',
+        financeBasis: payload.scope && payload.scope.financeBasis || '',
+        gateStatus: payload.integrity && payload.integrity.gateStatus || '',
+        renderedPageCount: files.length,
+        downloadReady: !!(
+          document.getElementById('receivableDownloadJpgButton') &&
+          !document.getElementById('receivableDownloadJpgButton').disabled
+        ),
+        popupOpened: !!(
+          agencyReceivableExportUXStateTHS.previewWindow &&
+          !agencyReceivableExportUXStateTHS.previewWindow.closed
+        ),
+        publicTop10Absent:
+          payload.scope && payload.scope.template !== 'PUBLIC_TOP_10',
+        durationMs: Date.now() - startedAt,
+        errors: agencyReceivableExportUXStateTHS.error
+          ? [agencyReceivableExportUXStateTHS.error.message]
+          : []
+      };
+
+      console.table(result);
+      return result;
+    });
+}
+
+function testAgencyReceivableDownloadStaticTHSV2() {
+  const downloadButton = document.getElementById('receivableDownloadJpgButton');
+  const shareButton = document.getElementById('receivableShareJpgButton');
+  const requiredFunctions = [
+    'startAgencyReceivableDownloadJpgTHSV2',
+    'validateAgencyReceivableDownloadReadyTHSV2_',
+    'validateAgencyReceivableDownloadFileTHSV2_',
+    'triggerAgencyReceivableBlobDownloadTHSV2_'
+  ];
+
+  const missingFunctions = requiredFunctions.filter(function(name) {
+    return typeof window[name] !== 'function';
+  });
+
+  const hasRenderResult = !!(
+    agencyReceivableExportUXStateTHS.renderResult &&
+    agencyReceivableExportUXStateTHS.renderResult.success === true
+  );
+
+  const result = {
+    success:
+      !!downloadButton &&
+      !!shareButton &&
+      !missingFunctions.length &&
+      downloadButton.disabled === !hasRenderResult &&
+      shareButton.disabled === true,
+    stage: AGENCY_RECEIVABLE_EXPORT_UX_V2.STAGE,
+    version: AGENCY_RECEIVABLE_EXPORT_UX_V2.VERSION,
+    missingFunctions: missingFunctions,
+    handlerReady:
+      typeof startAgencyReceivableDownloadJpgTHSV2 === 'function',
+    renderResultReady: hasRenderResult,
+    downloadReady: !!(downloadButton && !downloadButton.disabled),
+    shareLocked: !!(shareButton && shareButton.disabled),
+    currentState: agencyReceivableExportUXStateTHS.state
+  };
+
+  console.table(result);
+  return result;
+}
+
+function testAgencyReceivableDownloadIntegrationTHSV2() {
+  const startedAt = Date.now();
+
+  return startAgencyReceivableDownloadJpgTHSV2({ dryRun: true })
+    .then(function(downloadResult) {
+      const renderResult = agencyReceivableExportUXStateTHS.renderResult || {};
+      const payload = renderResult.payload || {};
+      const expectedFileCount = Array.isArray(renderResult.files)
+        ? renderResult.files.length
+        : 0;
+      const errors = [];
+
+      if (!downloadResult) {
+        errors.push('Download result tidak tersedia. Jalankan Preview JPG terlebih dahulu.');
+      }
+
+      if (downloadResult && downloadResult.success !== true) {
+        errors.push('Dry-run download tidak berhasil.');
+      }
+
+      if (
+        downloadResult &&
+        Number(downloadResult.downloadedFileCount || 0) !== expectedFileCount
+      ) {
+        errors.push('Jumlah file download tidak sama dengan hasil renderer.');
+      }
+
+      if (payload.scope && payload.scope.financeBasis !== 'APPROVED') {
+        errors.push('Finance basis download wajib APPROVED.');
+      }
+
+      if (payload.scope && payload.scope.template === 'PUBLIC_TOP_10') {
+        errors.push('PUBLIC_TOP_10 tidak boleh lolos ke download.');
+      }
+
+      const result = {
+        success: errors.length === 0,
+        stage: AGENCY_RECEIVABLE_EXPORT_UX_V2.STAGE,
+        version: AGENCY_RECEIVABLE_EXPORT_UX_V2.VERSION,
+        state: agencyReceivableExportUXStateTHS.state,
+        mode: downloadResult && downloadResult.mode || '',
+        metric: payload.scope && payload.scope.metric || '',
+        template: payload.scope && payload.scope.template || '',
+        financeBasis: payload.scope && payload.scope.financeBasis || '',
+        gateStatus: payload.integrity && payload.integrity.gateStatus || '',
+        expectedFileCount: expectedFileCount,
+        validatedFileCount:
+          downloadResult && downloadResult.downloadedFileCount || 0,
+        publicTop10Absent:
+          payload.scope && payload.scope.template !== 'PUBLIC_TOP_10',
+        shareLocked: !!(
+          document.getElementById('receivableShareJpgButton') &&
+          document.getElementById('receivableShareJpgButton').disabled
+        ),
+        durationMs: Date.now() - startedAt,
+        errors: errors
+      };
+
+      console.table(result);
+      if (errors.length) {
+        console.error('Agency Receivable Download Integration errors:', errors);
+      }
+      return result;
+    });
+}
+
+function escapeAgencyReceivableExportUXHtmlTHSV2_(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  setTimeout(initializeAgencyReceivableExportUXTHSV2, 250);
+});
+
+window.startAgencyReceivablePreviewJpgTHSV2 =
+  startAgencyReceivablePreviewJpgTHSV2;
+window.startAgencyReceivableDownloadJpgTHSV2 =
+  startAgencyReceivableDownloadJpgTHSV2;
+window.resetAgencyReceivableExportUXTHSV2 =
+  resetAgencyReceivableExportUXTHSV2;
+window.initializeAgencyReceivableExportUXTHSV2 =
+  initializeAgencyReceivableExportUXTHSV2;
+window.testAgencyReceivableExportUXTHSV2 =
+  testAgencyReceivableExportUXTHSV2;
+window.testAgencyReceivablePreviewIntegrationTHSV2 =
+  testAgencyReceivablePreviewIntegrationTHSV2;
+window.testAgencyReceivableDownloadStaticTHSV2 =
+  testAgencyReceivableDownloadStaticTHSV2;
+window.testAgencyReceivableDownloadIntegrationTHSV2 =
+  testAgencyReceivableDownloadIntegrationTHSV2;
+window.validateAgencyReceivableDownloadReadyTHSV2_ =
+  validateAgencyReceivableDownloadReadyTHSV2_;
+window.validateAgencyReceivableDownloadFileTHSV2_ =
+  validateAgencyReceivableDownloadFileTHSV2_;
+window.triggerAgencyReceivableBlobDownloadTHSV2_ =
+  triggerAgencyReceivableBlobDownloadTHSV2_;
+window.setAgencyReceivableExportUXStateTHSV2_ =
+  setAgencyReceivableExportUXStateTHSV2_;
+</script>

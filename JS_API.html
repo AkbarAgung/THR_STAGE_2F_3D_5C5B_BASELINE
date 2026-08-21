@@ -1,0 +1,226 @@
+<script>
+/**
+ * ================================
+ * JS_API.html
+ * Wrapper google.script.run
+ * ================================
+ */
+
+function runServer(functionName, ...args) {
+  return new Promise((resolve, reject) => {
+    if (!functionName) {
+      reject(new Error('Nama function server kosong.'));
+      return;
+    }
+
+    google.script.run
+      .withSuccessHandler(response => {
+        resolve(response);
+      })
+      .withFailureHandler(error => {
+        const message = error && error.message
+          ? error.message
+          : String(error || 'Terjadi error dari server.');
+
+        reject(new Error(message));
+      })[functionName](...args);
+  });
+}
+
+const API = {
+  getAppData() {
+    return runServer('getAppData');
+  },
+
+  getTransactionFormData() {
+    return runServer('getTransactionFormData');
+  },
+
+  submitTransaksi(payload) {
+    return runServer('submitTransaksi', payload);
+  },
+
+  getAllTransactions() {
+    return runServer('getAllTransactions');
+  },
+
+  getTransactionDetail(idTransaksi) {
+    return runServer('getTransactionDetail', idTransaksi);
+  },
+
+  getHargaDealContextByTransactionTHS(idTransaksi) {
+    return runServer('getHargaDealContextByTransactionTHS', idTransaksi);
+  },
+
+  getHargaDealContextByKavlingTHS(idKavling) {
+    return runServer('getHargaDealContextByKavlingTHS', idKavling);
+  },
+
+  getHargaDealDetailByKavlingTHS(idKavling) {
+    return runServer('getHargaDealDetailByKavlingTHS', idKavling);
+  },
+
+  getHargaDealDetailByBuyerTHS(idBuyer) {
+    return runServer('getHargaDealDetailByBuyerTHS', idBuyer);
+  },
+
+  getRevisiHargaDealOptionsTHS() {
+    return runServer('getRevisiHargaDealOptionsTHS');
+  },
+
+  getRevisiHargaDealContextTHS(idKavling) {
+    return runServer('getRevisiHargaDealContextTHS', idKavling);
+  },
+
+  submitRevisiHargaDealTHS(payload) {
+    return runServer('submitRevisiHargaDealTHS', payload);
+  },
+
+  getUpgradeableTransactions() {
+    return runServer('getUpgradeableTransactions');
+  },
+
+  submitUpgradeTransaksi(payload) {
+    return runServer('submitUpgradeTransaksi', payload);
+  },
+
+  getFinanceValidationTransactions() {
+    return runServer('getFinanceValidationTransactions');
+  },
+
+  submitFinanceValidation(payload) {
+    return runServer('submitFinanceValidation', payload);
+  },
+
+  submitBatchFinanceApproval(payload) {
+    return runServer('submitBatchFinanceApproval', payload);
+  },
+
+  getKavlingDetailOptions() {
+    return runServer('getKavlingDetailOptions');
+  },
+
+  getKavlingDetail(idKavling) {
+    return runServer('getKavlingDetail', idKavling);
+  },
+
+  getBuyerDetailOptions() {
+    return runServer('getBuyerDetailOptions');
+  },
+
+  getBuyerDetail(idBuyer) {
+    return runServer('getBuyerDetail', idBuyer);
+  },
+
+  getManagerDashboardData(payload) {
+    return runServer('getManagerDashboardData', payload);
+  },
+
+  // STAGE 2C.2 — Dashboard Manager V2
+  getManagerDashboardDataV2(payload) {
+    return runServer('getManagerDashboardDataV2', payload);
+  },
+
+  // STAGE 2B.2A — Executive Managerial PDF V2
+  exportManagerialPdfTHSV2(payload) {
+    return runServer('exportManagerialPdfTHSV2', payload);
+  },
+
+  // STAGE 2D.4 — Managerial Google Spreadsheet Export
+  exportManagerialSpreadsheetTHSV2(payload) {
+    return runServer('exportManagerialSpreadsheetTHSV2', payload);
+  },
+
+  getLaporanTransaksiData(payload) {
+    return runServer('getLaporanTransaksiData', payload);
+  },
+
+  getAgencyPageData(payload) {
+    return runServer('getAgencyPageData', payload);
+  },
+
+  // STAGE 2E.1C — Agency Ranking Engine V2
+  getAgencyRankingPayloadTHSV2(payload) {
+    return runServer('getAgencyRankingPayloadTHSV2', payload);
+  },
+
+  // STAGE 2E.1D.4B–4C — Dedicated Receivable Page Adapter
+  getAgencyReceivablePageDataTHSV2(payload) {
+    return runServer('getAgencyReceivablePageDataTHSV2', payload);
+  },
+
+  // STAGE 2E.1D.4D.1–4D.2 — Selected Agency Receivable Detail
+  getAgencyReceivableAgencyDetailTHSV2(payload) {
+    return runServer('getAgencyReceivableAgencyDetailTHSV2', payload);
+  },
+
+  // STAGE 2E.1D.5B.1 — Receivable Canvas Export Payload Adapter
+  getAgencyReceivableExportPayloadTHSV2(payload) {
+    return runServer('getAgencyReceivableExportPayloadTHSV2', payload);
+  },
+
+  // STAGE 2E.1D.5D.1 — Owner Agency Mobile Export Payload
+  getAgencyReceivableOwnerMobileExportPayloadTHSV2(payload) {
+    return runServer('getAgencyReceivableOwnerMobileExportPayloadTHSV2', payload);
+  },
+
+  // STAGE 2F.3D.1 — add inside `const API = { ... }`
+  getRuntimeProductCatalogTHR(options) {
+    return runServer("getRuntimeProductCatalogTHR", options || {});
+  },
+
+  getVoidableTransactions() {
+    return runServer('getVoidableTransactions');
+  },
+
+  submitVoidTransaksi(payload) {
+    return runServer('submitVoidTransaksi', payload);
+  },
+
+  getRefundTotalOptions() {
+    return runServer('getRefundTotalOptions');
+  },
+
+  submitRefundTotal(payload) {
+    return runServer('submitRefundTotal', payload);
+  },
+
+  getRefundPartialOptions() {
+    return runServer('getRefundPartialOptions');
+  },
+
+  submitRefundPartial(payload) {
+    return runServer('submitRefundPartial', payload);
+  },
+
+  getMutasiUnitOptions() {
+    return runServer('getMutasiUnitOptions');
+  },
+
+  submitMutasiUnit(payload) {
+    return runServer('submitMutasiUnit', payload);
+  },
+
+  getMasterTypeHarga() {
+    return runServer('getMasterTypeHarga');
+  },
+
+  saveMasterTypeHarga(payload) {
+    return runServer('saveMasterTypeHarga', payload);
+  },
+
+  deleteMasterTypeHarga(type) {
+    return runServer('deleteMasterTypeHarga', type);
+  },
+
+  deleteMasterKavling(idKavling) {
+    return runServer('deleteMasterKavling', idKavling);
+  }
+};
+
+
+
+// Export global agar module lintas file aman memanggil API.
+window.API = API;
+
+</script>

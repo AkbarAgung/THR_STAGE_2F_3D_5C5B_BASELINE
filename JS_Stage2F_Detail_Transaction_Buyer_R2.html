@@ -1,0 +1,319 @@
+<script>
+  /**
+   * STAGE 2F.3D.3-R2 — FINAL STATUS GUARD
+   * Client-only micro hotfix. Version 2F.3D.3-R2-v1.0.0
+   *
+   * Fix: "Belum Final".includes("final") === true.
+   * No DB/backend/snapshot/financial-engine changes.
+   */
+  (function () {
+    "use strict";
+
+    const STATE = {
+      version: "2F.3D.3-R2-v1.0.0",
+      lastBuyerResult: null,
+      patchError: "",
+    };
+
+    const s = (v) => String(v == null ? "" : v).trim();
+    const norm = (v) =>
+      s(v).toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+
+    function classify(text) {
+      const raw = s(text);
+      const x = norm(raw);
+      if (!x) return null;
+
+      if (
+        x.includes("belum final") ||
+        x.includes("not final") ||
+        x === "draft" ||
+        x.includes("belum difinalkan")
+      ) {
+        return {
+          code: "BELUM_FINAL",
+          isFinal: false,
+          label: "Belum Final",
+          raw,
+        };
+      }
+
+      if (x.includes("locked") || x === "lock") {
+        return { code: "LOCKED", isFinal: true, label: "Locked", raw };
+      }
+
+      if (x.includes("revisi")) {
+        return {
+          code: "REVISI",
+          isFinal: true,
+          label: raw || "Revisi Harga Deal",
+          raw,
+        };
+      }
+
+      if (/^final(\s|$)/.test(x)) {
+        return {
+          code: "FINAL",
+          isFinal: true,
+          label: x === "final" ? "Final SPK" : raw,
+          raw,
+        };
+      }
+
+      return null;
+    }
+
+    function timeValue(trx) {
+      const values = [
+        trx && trx.createdAt,
+        trx && trx.validasiAt,
+        trx && trx.tanggalFinalDeal,
+        trx && trx.tanggalBayar,
+      ];
+
+      for (let i = 0; i < values.length; i++) {
+        if (!values[i]) continue;
+        const t = new Date(values[i]).getTime();
+        if (Number.isFinite(t)) return t;
+      }
+      return 0;
+    }
+
+    function resolve(asset) {
+      const direct = [
+        asset && asset.statusHargaDeal,
+        asset && asset.statusHargaDealAktif,
+        asset && asset.statusDeal,
+        asset && asset.hargaDealStatus,
+      ]
+        .map(s)
+        .filter(Boolean);
+
+      const txs = Array.isArray(asset && asset.transaksi)
+        ? asset.transaksi.slice()
+        : [];
+
+      txs.sort((a, b) => timeValue(b) - timeValue(a));
+
+      const fromTx = [];
+      txs.forEach((trx) => {
+        [
+          trx && trx.statusHargaDeal,
+          trx && trx.statusHargaDealAktif,
+          trx && trx.statusDeal,
+          trx && trx.hargaDealStatus,
+        ]
+          .map(s)
+          .filter(Boolean)
+          .forEach((v) => fromTx.push(v));
+      });
+
+      const candidates = direct.concat(fromTx);
+
+      for (let i = 0; i < candidates.length; i++) {
+        const result = classify(candidates[i]);
+        if (result) return result;
+      }
+
+      // Safe default: absence of explicit final state is NOT final.
+      return {
+        code: "BELUM_FINAL",
+        isFinal: false,
+        label: "Belum Final",
+        raw: "",
+      };
+    }
+
+    const previousCardRenderer = window.renderBuyerKavlingCardR8THS;
+
+    if (typeof previousCardRenderer === "function") {
+      window.renderBuyerKavlingCardR8THS = function (asset) {
+        const state = resolve(asset || {});
+        const originalStatusHelper = window.getBuyerDealStatusTextTHS;
+
+        // The old renderer checks `includes("final")`.
+        // Feed a temporary non-final surrogate only during its calculation.
+        const surrogate =
+          state.code === "BELUM_FINAL" ? "Belum Disahkan" : state.label;
+
+        if (typeof originalStatusHelper === "function") {
+          window.getBuyerDealStatusTextTHS = function () {
+            return surrogate;
+          };
+        }
+
+        let html = "";
+
+        try {
+          html = previousCardRenderer.apply(this, arguments);
+        } finally {
+          if (typeof originalStatusHelper === "function") {
+            window.getBuyerDealStatusTextTHS = originalStatusHelper;
+          }
+        }
+
+        // Restore user-facing wording after the old renderer has calculated correctly.
+        if (state.code === "BELUM_FINAL") {
+          html = String(html).split("Belum Disahkan").join("Belum Final");
+        }
+
+        // Add verifier hooks without changing layout.
+        html = String(html).replace(
+          /<div(\s+)class="buyer-kavling-card\b/,
+          '<div data-stage2f-r2-id="' +
+            String((asset && asset.idKavling) || "").replace(/"/g, "&quot;") +
+            '" data-stage2f-r2-deal-state="' +
+            state.code +
+            '" data-stage2f-r2-final="' +
+            (state.isFinal ? "true" : "false") +
+            '"$1class="buyer-kavling-card',
+        );
+
+        return html;
+      };
+    } else {
+      console.error(
+        "[STAGE 2F.3D.3-R2] renderBuyerKavlingCardR8THS() tidak ditemukan.",
+      );
+    }
+
+    const previousBuyerRenderer = window.renderBuyerDetail;
+
+    if (typeof previousBuyerRenderer === "function") {
+      window.renderBuyerDetail = function (result) {
+        STATE.lastBuyerResult = result || null;
+        STATE.patchError = "";
+        try {
+          return previousBuyerRenderer.apply(this, arguments);
+        } catch (err) {
+          STATE.patchError =
+            err && err.message ? err.message : String(err || "");
+          console.error("[STAGE 2F.3D.3-R2][RENDER_ERROR]", err);
+          throw err;
+        }
+      };
+    }
+
+    window.verifyStage2FDetailTransactionBuyerR2THR = function () {
+      const result = STATE.lastBuyerResult || {};
+      const assets = Array.isArray(result.kavlings) ? result.kavlings : [];
+
+      const expected = { BELUM_FINAL: 0, FINAL: 0, REVISI: 0, LOCKED: 0 };
+      const byId = {};
+
+      assets.forEach((asset) => {
+        const st = resolve(asset);
+        expected[st.code] = (expected[st.code] || 0) + 1;
+        byId[String(asset.idKavling || "")] = st.code;
+      });
+
+      const cards = Array.from(
+        document.querySelectorAll(
+          "#buyerDetailContent [data-stage2f-r2-deal-state]",
+        ),
+      );
+
+      const rendered = { BELUM_FINAL: 0, FINAL: 0, REVISI: 0, LOCKED: 0 };
+      const mismatches = [];
+
+      cards.forEach((card) => {
+        const id = card.getAttribute("data-stage2f-r2-id") || "";
+        const code = card.getAttribute("data-stage2f-r2-deal-state") || "";
+        rendered[code] = (rendered[code] || 0) + 1;
+
+        if (byId[id] !== code) {
+          mismatches.push({
+            idKavling: id,
+            expected: byId[id] || "MISSING",
+            rendered: code,
+          });
+        }
+
+        const text = s(card.textContent);
+
+        if (
+          code === "BELUM_FINAL" &&
+          (text.includes("Tagihan Final Resmi") ||
+            text.includes("Sisa Final Resmi"))
+        ) {
+          mismatches.push({
+            idKavling: id,
+            expected: "ESTIMASI_LABELS",
+            rendered: "FINAL_LABELS",
+          });
+        }
+
+        if (
+          code === "BELUM_FINAL" &&
+          (!text.includes("Estimasi Tagihan") ||
+            !text.includes("Sisa Estimasi"))
+        ) {
+          mismatches.push({
+            idKavling: id,
+            expected: "ESTIMASI_LABELS",
+            rendered: "MISSING",
+          });
+        }
+      });
+
+      const exactCountMatch = Object.keys(expected).every(
+        (key) => Number(expected[key] || 0) === Number(rendered[key] || 0),
+      );
+
+      const regressionCases = {
+        belumFinal: classify("Belum Final").isFinal === false,
+        final: classify("Final").isFinal === true,
+        finalSpk: classify("Final SPK").isFinal === true,
+        revisi: classify("Revisi Harga Deal").isFinal === true,
+        locked: classify("Locked").isFinal === true,
+      };
+
+      const regressionPass = Object.values(regressionCases).every(Boolean);
+      const buyerLoaded = !!(result.buyer && result.buyer.idBuyer);
+      const cardsComplete = buyerLoaded && cards.length === assets.length;
+
+      const success =
+        buyerLoaded &&
+        cardsComplete &&
+        exactCountMatch &&
+        mismatches.length === 0 &&
+        regressionPass &&
+        STATE.patchError === "";
+
+      const payload = {
+        stage: "2F.3D.3-R2",
+        version: STATE.version,
+        mode: "BROWSER_VERIFY_CLIENT_ONLY",
+        status: success ? "PASS" : "FAIL",
+        success,
+        buyer: {
+          loaded: buyerLoaded,
+          idBuyer: result.buyer ? result.buyer.idBuyer || "" : "",
+          assetRows: assets.length,
+          renderedCards: cards.length,
+        },
+        expected,
+        rendered,
+        checks: {
+          cardsComplete,
+          exactCountMatch,
+          noMismatches: mismatches.length === 0,
+          regressionPass,
+          patchErrorEmpty: STATE.patchError === "",
+        },
+        regressionCases,
+        mismatches: mismatches.slice(0, 20),
+        patchError: STATE.patchError,
+      };
+
+      console.log(
+        "[STAGE 2F.3D.3-R2][BROWSER_VERIFY] " + JSON.stringify(payload),
+      );
+      return payload;
+    };
+
+    window.debugStage2FDealStateR2THR = function (value) {
+      return classify(value);
+    };
+  })();
+</script>

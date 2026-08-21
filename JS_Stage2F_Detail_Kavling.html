@@ -1,0 +1,616 @@
+<script>
+  /**
+   * =========================================================
+   * STAGE 2F.3D.2 — DETAIL KAVLING CONSUMER INTEGRATION
+   * READ-ONLY UI CONSUMER
+   * Version: 2F.3D.2-v1.0.0
+   * =========================================================
+   *
+   * SAFETY:
+   * - No database write.
+   * - No submitTransaksi / Harga Deal / Finance / Mutation changes.
+   * - Existing legacy renderKavlingDetail() remains the base renderer.
+   * - This module WRAPS it, then adds Stage 2F semantic context.
+   * - Feature flag may remain OFF; augmented payload is sufficient.
+   */
+
+  (function () {
+    "use strict";
+
+    const STATE = {
+      version: "2F.3D.2-v1.0.0",
+      lastDetailResult: null,
+      lastSelectedId: "",
+      lastInjectionError: "",
+    };
+
+    function text(value) {
+      return String(value == null ? "" : value).trim();
+    }
+
+    function code(value) {
+      return text(value).toUpperCase();
+    }
+
+    function numberOrNull(value) {
+      if (value === "" || value === null || value === undefined) return null;
+      const n = Number(value);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function unitKindOf(row) {
+      const canonical = code(row && row.unitKind);
+      if (canonical === "NUP" || canonical === "KAVLING") {
+        return canonical;
+      }
+
+      // Read-only compatibility fallback.
+      const legacyType = code(row && row.type);
+      const blok = code(row && row.blok);
+      const id = code(row && row.idKavling);
+
+      if (legacyType === "NUP" || blok === "NUP" || /^THR-NUP-\d+$/i.test(id)) {
+        return "NUP";
+      }
+
+      return "KAVLING";
+    }
+
+    function domainLabel(row) {
+      const kind = unitKindOf(row);
+      if (kind === "NUP") return "Hak Pilih NUP";
+      if (kind === "KAVLING") return "Kavling Fisik";
+      return "Legacy";
+    }
+
+    function productTypeLabel(row) {
+      if (unitKindOf(row) === "NUP") return "—";
+
+      return (
+        text(row && row.productDisplayName) ||
+        text(row && row.typeName) ||
+        text(row && row.type) ||
+        "—"
+      );
+    }
+
+    function typeCodeLabel(row) {
+      if (unitKindOf(row) === "NUP") return "—";
+      return text(row && row.typeCode) || "—";
+    }
+
+    function legalLabel(row) {
+      if (unitKindOf(row) === "NUP") return "—";
+
+      return (
+        text(row && row.legalStatusDisplayName) ||
+        text(row && row.legalStatusName) ||
+        text(row && row.legalStatusCode) ||
+        "Belum Diklasifikasikan"
+      );
+    }
+
+    function schemeLabel(row) {
+      if (unitKindOf(row) === "NUP") return "—";
+
+      const ctx = row && row.stage2fRuntimeContext;
+      return (
+        text(ctx && ctx.priceScheme && ctx.priceScheme.displayName) ||
+        text(row && row.priceSchemeDisplayName) ||
+        text(row && row.priceSchemeId) ||
+        "—"
+      );
+    }
+
+    function schemeIdLabel(row) {
+      if (unitKindOf(row) === "NUP") return "—";
+      return text(row && row.priceSchemeId) || "—";
+    }
+
+    function canonicalPriceM2(row) {
+      if (unitKindOf(row) === "NUP") return null;
+
+      const ctx = row && row.stage2fRuntimeContext;
+      const viaContext =
+        ctx && ctx.priceScheme
+          ? numberOrNull(ctx.priceScheme.hargaM2Cash)
+          : null;
+
+      if (viaContext !== null) return viaContext;
+
+      const viaOption = numberOrNull(row && row.canonicalHargaM2Cash);
+      if (viaOption !== null) return viaOption;
+
+      return null;
+    }
+
+    function areaLabel(row) {
+      if (unitKindOf(row) === "NUP") return "—";
+
+      const luas = numberOrNull(row && row.luas);
+      return luas === null ? "—" : formatNumber(luas) + " m²";
+    }
+
+    function runtimeSourceLabel(row) {
+      const source = code(row && row.stage2fResolutionSource);
+
+      if (source === "NUP_PRESALES") return "Stage 2F · Presales";
+      if (source === "STAGE2F") return "Stage 2F";
+      if (source === "SNAPSHOT") return "Stage 2F · Snapshot";
+      if (source === "LEGACY_FALLBACK") return "Legacy Fallback";
+      if (source === "INVALID") return "Contract Error";
+
+      return source || "Legacy";
+    }
+
+    function contractLabel(row) {
+      if (row && row.stage2fContractValid === true) {
+        return "VALID";
+      }
+      if (row && row.stage2fContractValid === false) {
+        return "INVALID";
+      }
+      return "LEGACY";
+    }
+
+    function migrationLabel(row) {
+      return text(row && row.stage2fMigrationStatus) || "—";
+    }
+
+    function buildOptionLabel(row) {
+      const buyerText = row && row.buyerAktif ? " | " + row.buyerAktif : "";
+
+      if (unitKindOf(row) === "NUP") {
+        return (
+          (row.blokNoKavling || row.idKavling || "NUP") +
+          " | " +
+          (row.idKavling || "-") +
+          " | Hak Pilih NUP | " +
+          (row.statusKavling || "-") +
+          buyerText
+        );
+      }
+
+      const product = productTypeLabel(row);
+      const legal = legalLabel(row);
+      const typeLegal =
+        legal && legal !== "Belum Diklasifikasikan" && legal !== "—"
+          ? product + " · " + legal
+          : product;
+
+      return (
+        (row.blokNoKavling || row.idKavling || "-") +
+        " | " +
+        (row.idKavling || "-") +
+        " | " +
+        typeLegal +
+        " | " +
+        (row.statusKavling || "-") +
+        buyerText
+      );
+    }
+
+    function buildSearchText(row) {
+      if (row && row.rawSearchText) {
+        return String(row.rawSearchText).toLowerCase();
+      }
+
+      return Object.values(row || {})
+        .map(function (value) {
+          if (value && typeof value === "object") {
+            return "";
+          }
+          return String(value || "");
+        })
+        .join(" ")
+        .toLowerCase();
+    }
+
+    /**
+     * Replace only the dropdown option renderer.
+     * It uses the Stage 2F-augmented options payload.
+     */
+    window.renderKavlingDetailOptions =
+      function renderKavlingDetailOptionsStage2FTHR() {
+        const select = document.getElementById("kavlingDetailSelect");
+
+        const search =
+          document
+            .getElementById("kavlingDetailSearchInput")
+            ?.value.toLowerCase()
+            .trim() || "";
+
+        if (!select) return;
+
+        const sourceRows =
+          typeof kavlingDetailOptions !== "undefined" &&
+          Array.isArray(kavlingDetailOptions)
+            ? kavlingDetailOptions
+            : [];
+
+        const rows = sourceRows.filter(function (row) {
+          return !search || buildSearchText(row).includes(search);
+        });
+
+        select.innerHTML = '<option value="">Pilih data master</option>';
+
+        if (!rows.length) {
+          select.innerHTML =
+            '<option value="">Tidak ada data master yang cocok</option>';
+          return;
+        }
+
+        rows.forEach(function (row) {
+          const option = document.createElement("option");
+
+          option.value = text(row.idKavling);
+
+          option.textContent = buildOptionLabel(row);
+
+          select.appendChild(option);
+        });
+      };
+
+    function buildContextCard(result) {
+      const kav = result && result.kavling ? result.kavling : {};
+
+      const kind = unitKindOf(kav);
+      const canonicalPrice = canonicalPriceM2(kav);
+
+      const contractErrors = Array.isArray(kav.stage2fContractErrors)
+        ? kav.stage2fContractErrors
+        : [];
+
+      let note = "";
+
+      if (kind === "NUP") {
+        note = `
+        <div class="muted" style="margin-top:12px;">
+          NUP adalah <strong>Hak Pilih Buyer / Presales Right</strong>,
+          bukan physical kavling. Product Type, Legalitas, Price Scheme,
+          luas fisik, dan harga master per m² tidak diterapkan pada record ini.
+        </div>
+      `;
+      } else if (!text(kav.legalStatusCode)) {
+        note = `
+        <div class="muted" style="margin-top:12px;">
+          Legalitas physical kavling ini masih
+          <strong>Belum Diklasifikasikan</strong>.
+          Runtime tetap menggunakan Product Type dan Price Scheme
+          canonical yang valid.
+        </div>
+      `;
+      }
+
+      let contractErrorHtml = "";
+
+      if (kav.stage2fContractValid === false && contractErrors.length) {
+        contractErrorHtml = `
+        <div class="alert alert-error" style="margin-top:12px;">
+          Runtime Contract Error:
+          ${escapeHtml(
+            contractErrors
+              .map(function (item) {
+                return item.code || item.message || String(item);
+              })
+              .join(" · "),
+          )}
+        </div>
+      `;
+      }
+
+      return `
+      <div
+        id="stage2fKavlingContextCardTHR"
+        class="detail-card"
+        style="margin-top:18px;"
+      >
+        <div class="detail-title">
+          Context Stage 2F
+        </div>
+
+        <div class="detail-grid" style="margin-top:12px;">
+          <div class="detail-item">
+            <div class="detail-label">Domain</div>
+            <div class="detail-value">
+              ${escapeHtml(domainLabel(kav))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Product Type</div>
+            <div class="detail-value">
+              ${escapeHtml(productTypeLabel(kav))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Type Code</div>
+            <div class="detail-value">
+              ${escapeHtml(typeCodeLabel(kav))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Legalitas</div>
+            <div class="detail-value">
+              ${escapeHtml(legalLabel(kav))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Price Scheme</div>
+            <div class="detail-value">
+              ${escapeHtml(schemeLabel(kav))}
+              ${
+                schemeIdLabel(kav) !== "—" &&
+                schemeIdLabel(kav) !== schemeLabel(kav)
+                  ? '<div class="muted">' +
+                    escapeHtml(schemeIdLabel(kav)) +
+                    "</div>"
+                  : ""
+              }
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Harga Master / m²</div>
+            <div class="detail-value">
+              ${
+                canonicalPrice === null
+                  ? "—"
+                  : "Rp " + formatNumber(canonicalPrice)
+              }
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Luas Fisik</div>
+            <div class="detail-value">
+              ${escapeHtml(areaLabel(kav))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Runtime Source</div>
+            <div class="detail-value">
+              ${escapeHtml(runtimeSourceLabel(kav))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Migration Status</div>
+            <div class="detail-value">
+              ${escapeHtml(migrationLabel(kav))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Runtime Contract</div>
+            <div class="detail-value">
+              ${escapeHtml(contractLabel(kav))}
+            </div>
+          </div>
+        </div>
+
+        ${note}
+        ${contractErrorHtml}
+      </div>
+    `;
+    }
+
+    function updateSemanticHeader(result) {
+      const kav = result && result.kavling ? result.kavling : {};
+
+      const title = document.getElementById("kavlingDetailTitle");
+      const subtitle = document.getElementById("kavlingDetailSubtitle");
+
+      if (title) {
+        title.innerText = kav.blokNoKavling || kav.idKavling || "Detail Data";
+      }
+
+      if (!subtitle) return;
+
+      if (unitKindOf(kav) === "NUP") {
+        subtitle.innerText =
+          (kav.idKavling || "-") + " · Hak Pilih NUP · Presales";
+        return;
+      }
+
+      const parts = [kav.idKavling || "", productTypeLabel(kav)];
+
+      const legal = legalLabel(kav);
+      if (legal && legal !== "—") {
+        parts.push(legal);
+      }
+
+      const area = areaLabel(kav);
+      if (area && area !== "—") {
+        parts.push(area);
+      }
+
+      subtitle.innerText = parts.filter(Boolean).join(" · ");
+    }
+
+    function injectContextCard(result) {
+      const content = document.getElementById("kavlingDetailContent");
+
+      if (!content) return;
+
+      // Idempotent re-render.
+      const existing = document.getElementById("stage2fKavlingContextCardTHR");
+
+      if (existing) existing.remove();
+
+      content.insertAdjacentHTML("afterbegin", buildContextCard(result));
+    }
+
+    const legacyRenderKavlingDetail = window.renderKavlingDetail;
+
+    if (typeof legacyRenderKavlingDetail === "function") {
+      window.renderKavlingDetail = function renderKavlingDetailStage2FTHR(
+        result,
+      ) {
+        STATE.lastDetailResult = result || null;
+
+        STATE.lastSelectedId =
+          result && result.kavling && result.kavling.idKavling
+            ? String(result.kavling.idKavling)
+            : "";
+
+        STATE.lastInjectionError = "";
+
+        // Preserve the whole legacy financial/timeline/log renderer.
+        legacyRenderKavlingDetail.apply(this, arguments);
+
+        try {
+          updateSemanticHeader(result);
+          injectContextCard(result);
+        } catch (error) {
+          STATE.lastInjectionError =
+            error && error.message ? error.message : String(error || "");
+
+          console.error("[STAGE 2F.3D.2][UI_INJECTION_ERROR]", error);
+        }
+      };
+    } else {
+      console.error(
+        "[STAGE 2F.3D.2] Legacy renderKavlingDetail() tidak ditemukan.",
+      );
+    }
+
+    /**
+     * Browser read-only verifier.
+     *
+     * Recommended:
+     * 1. Open Detail Kavling.
+     * 2. Select one NUP/current record.
+     * 3. Run in DevTools:
+     *    verifyStage2FDetailKavlingConsumerTHR()
+     */
+    window.verifyStage2FDetailKavlingConsumerTHR =
+      function verifyStage2FDetailKavlingConsumerTHR() {
+        const options =
+          typeof kavlingDetailOptions !== "undefined" &&
+          Array.isArray(kavlingDetailOptions)
+            ? kavlingDetailOptions
+            : [];
+
+        const result = {
+          stage: "2F.3D.2",
+          version: STATE.version,
+          mode: "BROWSER_VERIFY_READ_ONLY",
+          status: "",
+          success: true,
+
+          options: {
+            rows: options.length,
+            augmented: 0,
+            contractValid: 0,
+            nup: 0,
+            kavling: 0,
+            legacyFallback: 0,
+            errors: 0,
+          },
+
+          selected: {
+            idKavling: STATE.lastSelectedId,
+            loaded: !!STATE.lastDetailResult,
+            unitKind: "",
+            domain: "",
+            contractValid: null,
+            contextCardExists: !!document.getElementById(
+              "stage2fKavlingContextCardTHR",
+            ),
+            subtitle: text(
+              document.getElementById("kavlingDetailSubtitle")?.innerText,
+            ),
+            nupSubtitleHasPhysicalM2: false,
+          },
+
+          uiInjectionError: STATE.lastInjectionError,
+
+          errorSamples: [],
+        };
+
+        options.forEach(function (row) {
+          const augmented =
+            Object.prototype.hasOwnProperty.call(row, "unitKind") &&
+            Object.prototype.hasOwnProperty.call(row, "typeCode") &&
+            Object.prototype.hasOwnProperty.call(row, "legalStatusCode") &&
+            Object.prototype.hasOwnProperty.call(row, "priceSchemeId") &&
+            Object.prototype.hasOwnProperty.call(row, "stage2fContractValid");
+
+          if (augmented) {
+            result.options.augmented++;
+          }
+
+          if (row.stage2fContractValid === true) {
+            result.options.contractValid++;
+          }
+
+          const kind = unitKindOf(row);
+
+          if (kind === "NUP") {
+            result.options.nup++;
+          }
+
+          if (kind === "KAVLING") {
+            result.options.kavling++;
+          }
+
+          if (code(row.stage2fResolutionSource) === "LEGACY_FALLBACK") {
+            result.options.legacyFallback++;
+          }
+
+          if (!augmented || row.stage2fContractValid === false) {
+            result.options.errors++;
+
+            if (result.errorSamples.length < 20) {
+              result.errorSamples.push({
+                domain: "OPTION_PAYLOAD",
+                idKavling: row.idKavling || "",
+                unitKind: row.unitKind || "",
+                type: row.type || "",
+                resolutionSource: row.stage2fResolutionSource || "",
+                contractValid: row.stage2fContractValid,
+              });
+            }
+          }
+        });
+
+        if (STATE.lastDetailResult && STATE.lastDetailResult.kavling) {
+          const kav = STATE.lastDetailResult.kavling;
+
+          result.selected.unitKind = unitKindOf(kav);
+
+          result.selected.domain = domainLabel(kav);
+
+          result.selected.contractValid = kav.stage2fContractValid;
+
+          if (unitKindOf(kav) === "NUP") {
+            result.selected.nupSubtitleHasPhysicalM2 = /\bm²\b/i.test(
+              result.selected.subtitle,
+            );
+          }
+        }
+
+        result.success =
+          result.options.errors === 0 &&
+          result.options.legacyFallback === 0 &&
+          result.uiInjectionError === "" &&
+          (!result.selected.loaded ||
+            (result.selected.contextCardExists &&
+              result.selected.contractValid === true &&
+              !result.selected.nupSubtitleHasPhysicalM2));
+
+        result.status = result.success ? "PASS" : "FAIL";
+
+        console.log(
+          "[STAGE 2F.3D.2][BROWSER_VERIFY] " + JSON.stringify(result),
+        );
+
+        return result;
+      };
+  })();
+</script>

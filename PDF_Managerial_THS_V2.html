@@ -1,0 +1,1964 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+
+  <?
+    var report = data || {};
+    var metadata = report.metadata || {};
+    var period = report.period || {};
+    var summary = report.summary || {};
+    var current = summary.current || {};
+    var periodSummary = summary.period || {};
+    var finalEstimate = report.finalEstimate || {};
+    var unitStatus = report.unitStatus || {};
+    var operationalStatus = unitStatus.operational || {};
+    var financialStatus = unitStatus.financial || {};
+    var dailyPayments = report.dailyPayments || [];
+    var agencyRows = report.agencyRows || [];
+    var rekeningRows = report.rekeningRows || [];
+    var transactionRows = report.transactionRows || [];
+    var notes = report.notes || {};
+    var definitions = notes.definitions || [];
+    var executiveNotes = notes.executiveNotes || [];
+    var dataQuality = notes.dataQuality || {};
+
+    var PDF_TEMPLATE_VERSION = '2.2.1';
+    var MAX_AGENCY_ROWS = 100;
+    var AGENCY_COMPACT_LIMIT = 5;
+    var AGENCY_FIRST_PAGE_LIMIT = 8;
+    var AGENCY_CONTINUATION_LIMIT = 12;
+    var MAX_REKENING_ROWS = 12;
+    var MAX_DAILY_ROWS = 21;
+    var MAX_TRANSACTION_ROWS = 15;
+    var MAX_MISMATCH_ROWS = 20;
+
+    function num(value) {
+      return Number(value || 0).toLocaleString('id-ID');
+    }
+
+    function money(value) {
+      var number = Number(value || 0);
+      var sign = number < 0 ? '- ' : '';
+      return 'Rp ' + sign + Math.abs(number).toLocaleString('id-ID');
+    }
+
+    function compactMoney(value) {
+      var number = Number(value || 0);
+      var absolute = Math.abs(number);
+      var sign = number < 0 ? '- ' : '';
+
+      if (absolute >= 1000000000000) {
+        return 'Rp ' + sign + (absolute / 1000000000000).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' T';
+      }
+
+      if (absolute >= 1000000000) {
+        return 'Rp ' + sign + (absolute / 1000000000).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' M';
+      }
+
+      if (absolute >= 1000000) {
+        return 'Rp ' + sign + (absolute / 1000000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' Jt';
+      }
+
+      return money(number);
+    }
+
+    function percentRatio(value) {
+      return Math.round(Number(value || 0) * 100);
+    }
+
+    function percentOf(value, total) {
+      var denominator = Number(total || 0);
+      if (denominator <= 0) return 0;
+      return Math.round((Number(value || 0) / denominator) * 100);
+    }
+
+    function clampPercent(value) {
+      var number = Number(value || 0);
+      if (number < 0) return 0;
+      if (number > 100) return 100;
+      return number;
+    }
+
+    function safe(value, fallback) {
+      return value === null || value === undefined || value === ''
+        ? (fallback || '-')
+        : value;
+    }
+
+    function statusRow(bucket, key, label) {
+      var row = (bucket || {})[key] || {};
+      return {
+        key: key,
+        label: row.label || label || key,
+        count: Number(row.count || 0),
+        luas: Number(row.luas || 0),
+        nilaiDasar: Number(row.nilaiDasar || 0)
+      };
+    }
+
+    function badgeClass(value) {
+      var text = String(value || '').toLowerCase();
+
+      if (text.indexOf('cash_in') >= 0 || text === 'approved' || text === 'lunas' || text === 'final') return 'badge green';
+      if (text.indexOf('refund') >= 0 || text === 'rejected' || text.indexOf('void') >= 0) return 'badge red';
+      if (text.indexOf('pending') >= 0 || text === 'bf' || text.indexOf('belum') >= 0) return 'badge amber';
+      if (text.indexOf('mutation') >= 0 || text.indexOf('mutasi') >= 0 || text === 'dp') return 'badge blue';
+      if (text === 'available') return 'badge mint';
+      if (text === 'hold') return 'badge purple';
+      return 'badge slate';
+    }
+
+    function classLabel(value) {
+      var labels = {
+        CASH_IN: 'Kas Masuk',
+        CASH_REFUND: 'Refund Keluar',
+        NON_CASH_MUTATION: 'Mutasi Nonkas',
+        PENDING_PAYMENT: 'Pending Finance',
+        REJECTED_PAYMENT: 'Rejected',
+        VOIDED_PAYMENT: 'Void',
+        OTHER: 'Lainnya'
+      };
+
+      return labels[String(value || '')] || safe(value, 'Lainnya');
+    }
+
+    function recordLabel(value) {
+      var labels = {
+        ACTIVE: 'Aktif',
+        CASH_REFUND_PARTIAL: 'Refund Sebagian',
+        CASH_REFUND_TOTAL: 'Refund Total',
+        MUTATION_IN: 'Mutasi Masuk',
+        MUTATION_OUT: 'Mutasi Keluar',
+        MUTATION_LOG_FALLBACK: 'Fallback Mutasi',
+        PENDING_UPGRADE: 'Pending Upgrade',
+        PENDING_ACTIVE: 'Pending Aktif',
+        REJECTED: 'Rejected',
+        VOIDED: 'Void',
+        CLOSED_HISTORY: 'Riwayat Closed'
+      };
+
+      return labels[String(value || '')] || safe(value, '-');
+    }
+
+    function joinLimited(values, limit) {
+      var source = values || [];
+      if (!source.length) return '-';
+      var result = source.slice(0, limit || 8).join(', ');
+      if (source.length > (limit || 8)) result += ' +' + (source.length - (limit || 8)) + ' lainnya';
+      return result;
+    }
+
+    function dateShort(value) {
+      var text = String(value || '');
+      if (!text) return '-';
+      return text.length >= 10 ? text.substring(0, 10) : text;
+    }
+
+    function chunkRows(rows, size) {
+      var source = rows || [];
+      var chunkSize = Math.max(Number(size || 1), 1);
+      var result = [];
+
+      for (var index = 0; index < source.length; index += chunkSize) {
+        result.push(source.slice(index, index + chunkSize));
+      }
+
+      return result;
+    }
+
+
+    function agencyPortfolioState(row) {
+      var unitCount = Number((row || {}).currentUnitCount || 0);
+      var finalCount = Number((row || {}).finalDealCount || 0);
+      var belumFinalCount = Number((row || {}).belumFinalCount || 0);
+      var hasPeriodActivity =
+        Number((row || {}).periodGrossCashIn || 0) > 0 ||
+        Number((row || {}).periodRefundOut || 0) > 0 ||
+        Number((row || {}).pendingAmount || 0) > 0;
+
+      if (unitCount <= 0 && Number((row || {}).pendingAmount || 0) > 0) {
+        return {
+          label: 'Pending Pipeline',
+          css: 'badge amber',
+          detail: num((row || {}).pendingCount || 0) + ' transaksi menunggu approval'
+        };
+      }
+
+      if (unitCount <= 0 && hasPeriodActivity) {
+        return {
+          label: 'Historical Activity',
+          css: 'badge blue',
+          detail: 'Aktivitas periode tanpa portfolio aktif'
+        };
+      }
+
+      if (unitCount <= 0) {
+        return {
+          label: 'No Active Portfolio',
+          css: 'badge slate',
+          detail: 'Tidak ada unit aktif'
+        };
+      }
+
+      if (finalCount > 0 && belumFinalCount > 0) {
+        return {
+          label: 'Mixed',
+          css: 'badge blue',
+          detail: num(finalCount) + ' final · ' + num(belumFinalCount) + ' belum'
+        };
+      }
+
+      if (finalCount > 0) {
+        return {
+          label: 'Final',
+          css: 'badge green',
+          detail: num(finalCount) + ' unit final'
+        };
+      }
+
+      return {
+        label: 'Belum Final',
+        css: 'badge amber',
+        detail: num(belumFinalCount) + ' unit belum final'
+      };
+    }
+
+    function mismatchState(row) {
+      var reason = String((row || {}).reason || '').toLowerCase();
+
+      if (
+        reason.indexOf('belum ada saldo approved aktif') >= 0 ||
+        reason.indexOf('menunggu') >= 0 ||
+        reason.indexOf('pending') >= 0
+      ) {
+        return {
+          label: 'Menunggu Approval',
+          css: 'badge amber'
+        };
+      }
+
+      return {
+        label: 'Perlu Review',
+        css: 'badge blue'
+      };
+    }
+
+    var operationalRows = [
+      statusRow(operationalStatus, 'available', 'Available'),
+      statusRow(operationalStatus, 'bf', 'BF'),
+      statusRow(operationalStatus, 'dp', 'DP'),
+      statusRow(operationalStatus, 'lunas', 'Lunas'),
+      statusRow(operationalStatus, 'hold', 'Hold'),
+      statusRow(operationalStatus, 'other', 'Lainnya')
+    ];
+
+    var financialRows = [
+      statusRow(financialStatus, 'available', 'Available'),
+      statusRow(financialStatus, 'bf', 'BF'),
+      statusRow(financialStatus, 'dp', 'DP'),
+      statusRow(financialStatus, 'lunas', 'Lunas'),
+      statusRow(financialStatus, 'hold', 'Hold'),
+      statusRow(financialStatus, 'other', 'Lainnya')
+    ];
+
+    var collectionPercent = percentOf(current.currentAppliedBalance, current.totalEstimatedBilling);
+    var outstandingPercent = percentOf(current.totalOutstandingEstimate, current.totalEstimatedBilling);
+    var finalizationPercent = current.soldUnit > 0
+      ? percentOf(current.finalDealCount, current.soldUnit)
+      : 0;
+    var soldUnitPercent = percentRatio(current.soldPercent);
+    var soldLuasPercent = percentRatio(current.soldLuasPercent);
+    var refundRate = percentOf(periodSummary.refundOut, periodSummary.grossCashIn);
+
+    var dailyDisplay = dailyPayments.slice(-MAX_DAILY_ROWS);
+    var agencyDisplay = agencyRows.slice(0, MAX_AGENCY_ROWS);
+    var hiddenAgencyCount = Math.max(agencyRows.length - agencyDisplay.length, 0);
+    var agencyCompactMode = agencyDisplay.length <= AGENCY_COMPACT_LIMIT;
+    var agencyFirstPageLimit = agencyCompactMode
+      ? agencyDisplay.length
+      : AGENCY_FIRST_PAGE_LIMIT;
+    var agencyFirstDisplay = agencyDisplay.slice(0, agencyFirstPageLimit);
+    var agencyContinuationChunks = chunkRows(
+      agencyDisplay.slice(agencyFirstPageLimit),
+      AGENCY_CONTINUATION_LIMIT
+    );
+    var rekeningDisplay = rekeningRows.slice(0, MAX_REKENING_ROWS);
+    var transactionDisplay = transactionRows.slice(0, MAX_TRANSACTION_ROWS);
+    var hiddenTransactionCount = Math.max(transactionRows.length - transactionDisplay.length, 0);
+    var mismatchDisplay = (dataQuality.operationalFinancialMismatches || []).slice(0, MAX_MISMATCH_ROWS);
+    var mutationFallbackCount = Number(dataQuality.mutationLogFallbackCount || 0);
+    var mismatchCount = Number(dataQuality.operationalFinancialMismatchCount || 0);
+    var pendingMismatchCount = mismatchDisplay.filter(function(row) {
+      return mismatchState(row).label === 'Menunggu Approval';
+    }).length;
+
+    var executiveNotesDisplay = (executiveNotes || []).filter(function(note) {
+      var text = String(note || '').toLowerCase();
+      return text.indexOf('perbedaan status master') < 0 &&
+        text.indexOf('status master dan status finance') < 0 &&
+        text.indexOf('transaksi pending') < 0 &&
+        text.indexOf('belum boleh dihitung sebagai kas') < 0 &&
+        text.indexOf('menunggu approval finance') < 0;
+    });
+
+    if (Number(periodSummary.pendingCount || 0) > 0) {
+      executiveNotesDisplay.push(
+        'Terdapat ' + num(periodSummary.pendingCount) +
+        ' transaksi senilai ' + money(periodSummary.pendingAmount) +
+        ' yang masih menunggu approval Finance dan belum dihitung sebagai kas maupun saldo unit.'
+      );
+    } else if (mismatchCount > 0) {
+      executiveNotesDisplay.push(
+        'Terdapat ' + num(mismatchCount) +
+        ' unit dengan status Master dan posisi Finance yang perlu direview.'
+      );
+    }
+
+    if (Number(current.totalOutstandingEstimate || 0) > 0) {
+      executiveNotesDisplay.push(
+        'Sisa outstanding portfolio aktif saat ini sebesar ' +
+        money(current.totalOutstandingEstimate) + '.'
+      );
+    }
+
+    executiveNotesDisplay = executiveNotesDisplay.slice(0, 5);
+  ?>
+
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 7mm 8mm 8mm 8mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #172a23;
+      background: #f2f5ef;
+      font-size: 8.6px;
+      line-height: 1.35;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .page {
+      width: 100%;
+    }
+
+    .page-break {
+      page-break-before: always;
+    }
+
+    .avoid-break {
+      page-break-inside: avoid;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      min-height: 104px;
+      padding: 15px 18px;
+      margin-bottom: 7px;
+      border-radius: 19px;
+      color: #ffffff;
+      background: linear-gradient(135deg, #08251e 0%, #174b3b 59%, #b18a34 150%);
+      page-break-inside: avoid;
+    }
+
+    .hero:before {
+      content: '';
+      position: absolute;
+      width: 270px;
+      height: 270px;
+      right: -75px;
+      top: -155px;
+      border-radius: 50%;
+      background: rgba(224, 191, 99, .22);
+    }
+
+    .hero:after {
+      content: '';
+      position: absolute;
+      width: 250px;
+      height: 250px;
+      left: 48%;
+      bottom: -185px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .07);
+    }
+
+    .hero-grid {
+      position: relative;
+      z-index: 2;
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+    }
+
+    .hero-left,
+    .hero-right {
+      display: table-cell;
+      vertical-align: top;
+    }
+
+    .hero-left {
+      width: 63%;
+    }
+
+    .hero-right {
+      width: 37%;
+      text-align: right;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      padding: 4px 9px;
+      margin-bottom: 7px;
+      border: 1px solid rgba(255, 255, 255, .20);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .11);
+      color: #f0d687;
+      font-size: 7px;
+      font-weight: 900;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.04;
+      font-weight: 900;
+      letter-spacing: -.045em;
+    }
+
+    .hero-subtitle {
+      margin-top: 5px;
+      color: #d9e8e1;
+      font-size: 9.3px;
+      font-weight: 700;
+    }
+
+    .hero-scope {
+      margin-top: 5px;
+      max-width: 650px;
+      color: #bbd0c7;
+      font-size: 7.4px;
+    }
+
+    .meta-card {
+      display: inline-block;
+      min-width: 245px;
+      padding: 9px 11px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .10);
+      color: #eaf3ef;
+      text-align: left;
+      font-size: 7.8px;
+      line-height: 1.55;
+    }
+
+    .meta-card b {
+      color: #ffffff;
+    }
+
+    .section {
+      margin-bottom: 7px;
+      padding: 10px 11px;
+      border: 1px solid #dce6da;
+      border-radius: 15px;
+      background: #ffffff;
+      box-shadow: 0 4px 12px rgba(13, 45, 34, .035);
+    }
+
+    .section-head {
+      display: table;
+      width: 100%;
+      margin-bottom: 7px;
+    }
+
+    .section-head-left,
+    .section-head-right {
+      display: table-cell;
+      vertical-align: bottom;
+    }
+
+    .section-head-right {
+      text-align: right;
+      color: #6e7e77;
+      font-size: 7.3px;
+    }
+
+    .section-title {
+      margin: 0;
+      color: #102b22;
+      font-size: 11.7px;
+      line-height: 1.15;
+      font-weight: 900;
+      letter-spacing: -.025em;
+    }
+
+    .section-subtitle {
+      margin-top: 2px;
+      color: #6c7c75;
+      font-size: 7.5px;
+    }
+
+    .grid-2,
+    .grid-3,
+    .grid-4,
+    .kpi-grid {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-spacing: 7px 0;
+      margin: 0 -7px 7px -7px;
+    }
+
+    .grid-cell,
+    .panel,
+    .kpi {
+      display: table-cell;
+      vertical-align: top;
+    }
+
+    .panel {
+      padding: 9px 10px;
+      border: 1px solid #dfe8dd;
+      border-radius: 14px;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+
+    .panel.soft {
+      background: #f8fbf6;
+    }
+
+    .panel.dark {
+      border-color: #123c30;
+      background: #123c30;
+      color: #ffffff;
+    }
+
+    .panel-title {
+      margin-bottom: 6px;
+      color: #153027;
+      font-size: 9.2px;
+      font-weight: 900;
+    }
+
+    .panel.dark .panel-title {
+      color: #ffffff;
+    }
+
+    .kpi-grid {
+      border-spacing: 6px 0;
+      margin: 0 -6px 7px -6px;
+    }
+
+    .kpi {
+      min-height: 70px;
+      padding: 9px 9px 8px;
+      border: 1px solid #dfe8dd;
+      border-radius: 14px;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+
+    .kpi.primary {
+      border-color: #0d3429;
+      background: #0d3429;
+      color: #ffffff;
+    }
+
+    .kpi.gold {
+      border-color: #ead08a;
+      background: #fff9eb;
+    }
+
+    .kpi.red {
+      border-color: #efc4c4;
+      background: #fff5f5;
+    }
+
+    .kpi.blue {
+      border-color: #bfd7ee;
+      background: #f3f8fe;
+    }
+
+    .kpi-label {
+      margin-bottom: 5px;
+      color: #697a72;
+      font-size: 6.7px;
+      font-weight: 900;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .kpi.primary .kpi-label {
+      color: #bcd4ca;
+    }
+
+    .kpi-value {
+      color: #102a21;
+      font-size: 15.5px;
+      line-height: 1.05;
+      font-weight: 900;
+      letter-spacing: -.04em;
+      white-space: nowrap;
+    }
+
+    .kpi.primary .kpi-value {
+      color: #ffffff;
+    }
+
+    .kpi-help {
+      margin-top: 4px;
+      color: #73827c;
+      font-size: 7px;
+      font-weight: 700;
+    }
+
+    .kpi.primary .kpi-help {
+      color: #bfd3cb;
+    }
+
+    .metric-row {
+      display: table;
+      width: 100%;
+      padding: 4px 0;
+      border-bottom: 1px solid #e8eee5;
+    }
+
+    .metric-row:last-child {
+      border-bottom: 0;
+    }
+
+    .metric-name,
+    .metric-value {
+      display: table-cell;
+      vertical-align: middle;
+    }
+
+    .metric-name {
+      color: #586c63;
+      font-weight: 700;
+    }
+
+    .metric-value {
+      text-align: right;
+      color: #102b22;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .panel.dark .metric-name {
+      color: #c6d8d1;
+    }
+
+    .panel.dark .metric-value {
+      color: #ffffff;
+    }
+
+    .progress-wrap {
+      margin: 6px 0 8px;
+    }
+
+    .progress-top {
+      display: table;
+      width: 100%;
+      margin-bottom: 3px;
+    }
+
+    .progress-label,
+    .progress-value {
+      display: table-cell;
+      color: #53675e;
+      font-size: 7.4px;
+      font-weight: 800;
+    }
+
+    .progress-value {
+      text-align: right;
+      color: #153027;
+      font-weight: 900;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #e5ebe2;
+    }
+
+    .progress-track span {
+      display: block;
+      height: 7px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #1f7056, #d8b45b);
+    }
+
+    .mini-stat-grid {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-spacing: 5px 0;
+      margin: 0 -5px;
+    }
+
+    .mini-stat {
+      display: table-cell;
+      padding: 7px;
+      border: 1px solid #e0e8de;
+      border-radius: 10px;
+      background: #ffffff;
+      text-align: center;
+    }
+
+    .mini-stat strong {
+      display: block;
+      margin-bottom: 2px;
+      color: #102b22;
+      font-size: 11px;
+    }
+
+    .mini-stat span {
+      color: #75847e;
+      font-size: 6.8px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .cash-flow {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-spacing: 7px 0;
+      margin: 0 -7px;
+    }
+
+    .cash-box {
+      display: table-cell;
+      padding: 9px;
+      border: 1px solid #dfe8dd;
+      border-radius: 12px;
+      background: #f8fbf6;
+      vertical-align: top;
+    }
+
+    .cash-box.in {
+      border-left: 4px solid #23815f;
+    }
+
+    .cash-box.out {
+      border-left: 4px solid #bc4b4b;
+    }
+
+    .cash-box.net {
+      border-left: 4px solid #bc9338;
+      background: #fff9ec;
+    }
+
+    .cash-label {
+      color: #6b7b74;
+      font-size: 6.7px;
+      font-weight: 900;
+      letter-spacing: .07em;
+      text-transform: uppercase;
+    }
+
+    .cash-value {
+      margin-top: 4px;
+      color: #102b22;
+      font-size: 14px;
+      line-height: 1.05;
+      font-weight: 900;
+      letter-spacing: -.035em;
+      white-space: nowrap;
+    }
+
+    .cash-help {
+      margin-top: 3px;
+      color: #718179;
+      font-size: 7px;
+    }
+
+    .note-list {
+      margin: 0;
+      padding-left: 15px;
+      color: #30443b;
+    }
+
+    .note-list li {
+      margin: 3px 0;
+    }
+
+    .callout {
+      padding: 8px 9px;
+      border: 1px solid #dfe7dc;
+      border-radius: 11px;
+      background: #f8fbf6;
+      color: #33483f;
+    }
+
+    .callout.warning {
+      border-color: #edd69d;
+      background: #fff9ea;
+    }
+
+    .callout.danger {
+      border-color: #efc7c7;
+      background: #fff5f5;
+    }
+
+    .callout-title {
+      margin-bottom: 3px;
+      color: #173127;
+      font-weight: 900;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      background: #ffffff;
+      font-size: 7.45px;
+    }
+
+    thead {
+      display: table-header-group;
+    }
+
+    th {
+      padding: 6px 5px;
+      border-right: 1px solid rgba(255, 255, 255, .12);
+      background: #12382d;
+      color: #e3f0eb;
+      text-align: left;
+      font-size: 6.3px;
+      font-weight: 900;
+      letter-spacing: .045em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    th:first-child {
+      border-radius: 8px 0 0 0;
+    }
+
+    th:last-child {
+      border-right: 0;
+      border-radius: 0 8px 0 0;
+    }
+
+    td {
+      padding: 5px;
+      border-bottom: 1px solid #eaf0e7;
+      color: #31463d;
+      vertical-align: top;
+    }
+
+    tr:nth-child(even) td {
+      background: #f8fbf6;
+    }
+
+    .right {
+      text-align: right;
+    }
+
+    .center {
+      text-align: center;
+    }
+
+    .money {
+      text-align: right;
+      color: #102b22;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .money.negative {
+      color: #a63030;
+    }
+
+    .strong {
+      color: #102b22;
+      font-weight: 900;
+    }
+
+    .muted {
+      color: #75847e;
+      font-size: 6.8px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 6px;
+      font-weight: 900;
+      letter-spacing: .025em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .badge.green { background: #dcfce7; color: #166534; }
+    .badge.red { background: #fee2e2; color: #991b1b; }
+    .badge.amber { background: #fef3c7; color: #92400e; }
+    .badge.blue { background: #dbeafe; color: #1d4ed8; }
+    .badge.purple { background: #ede9fe; color: #6d28d9; }
+    .badge.mint { background: #dff4eb; color: #146047; }
+    .badge.slate { background: #e8eee9; color: #475569; }
+
+    .status-compare {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-spacing: 7px 0;
+      margin: 0 -7px;
+    }
+
+    .status-column {
+      display: table-cell;
+      width: 50%;
+      vertical-align: top;
+    }
+
+    .status-title {
+      margin-bottom: 5px;
+      color: #153027;
+      font-size: 8px;
+      font-weight: 900;
+    }
+
+    .status-row {
+      display: table;
+      width: 100%;
+      padding: 4px 0;
+      border-bottom: 1px solid #e8eee6;
+    }
+
+    .status-name,
+    .status-number,
+    .status-area {
+      display: table-cell;
+      vertical-align: middle;
+    }
+
+    .status-name {
+      width: 43%;
+      font-weight: 800;
+    }
+
+    .status-number {
+      width: 22%;
+      color: #102b22;
+      text-align: right;
+      font-weight: 900;
+    }
+
+    .status-area {
+      width: 35%;
+      color: #6f7f78;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .definition-grid {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-spacing: 7px 7px;
+      margin: -7px;
+    }
+
+    .definition-card {
+      display: table-cell;
+      width: 50%;
+      padding: 8px;
+      border: 1px solid #dfe8dd;
+      border-radius: 11px;
+      background: #f8fbf6;
+      vertical-align: top;
+    }
+
+    .definition-card strong {
+      display: block;
+      margin-bottom: 3px;
+      color: #153027;
+    }
+
+    .footer {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid #dce6da;
+      color: #74837d;
+      text-align: center;
+      font-size: 6.8px;
+    }
+
+
+    /* =====================================================
+       EXECUTIVE PDF V2.2.1 - final pagination & scalable agency layout
+       ===================================================== */
+    .agency-table {
+      table-layout: fixed;
+      font-size: 7.2px;
+    }
+
+    .agency-table th,
+    .agency-table td {
+      padding: 4px 4px;
+    }
+
+    .agency-table tr {
+      page-break-inside: avoid;
+    }
+
+    .agency-table th:nth-child(1), .agency-table td:nth-child(1) { width: 8%; }
+    .agency-table th:nth-child(2), .agency-table td:nth-child(2) { width: 8%; }
+    .agency-table th:nth-child(3), .agency-table td:nth-child(3) { width: 6%; }
+    .agency-table th:nth-child(4), .agency-table td:nth-child(4) { width: 9%; }
+    .agency-table th:nth-child(5), .agency-table td:nth-child(5) { width: 9%; }
+    .agency-table th:nth-child(6), .agency-table td:nth-child(6) { width: 9%; }
+    .agency-table th:nth-child(7), .agency-table td:nth-child(7) { width: 9%; }
+    .agency-table th:nth-child(8), .agency-table td:nth-child(8) { width: 9%; }
+    .agency-table th:nth-child(9), .agency-table td:nth-child(9) { width: 7%; }
+    .agency-table th:nth-child(10), .agency-table td:nth-child(10) { width: 8%; }
+    .agency-table th:nth-child(11), .agency-table td:nth-child(11) { width: 8%; }
+    .agency-table th:nth-child(12), .agency-table td:nth-child(12) { width: 10%; }
+
+    .agency-page .section:last-child,
+    .cash-page .section:last-child {
+      margin-bottom: 0;
+    }
+
+    .agency-continuation-note {
+      margin-top: 6px;
+      color: #687971;
+      font-size: 6.8px;
+      text-align: right;
+    }
+
+    .executive-ledger table {
+      font-size: 7.9px;
+    }
+
+    .executive-ledger th {
+      padding: 6px 4px;
+      font-size: 6.5px;
+    }
+
+    .executive-ledger td {
+      padding: 5px 4px;
+      line-height: 1.28;
+    }
+
+    .ledger-summary {
+      max-width: 210px;
+      word-break: break-word;
+    }
+
+    .ledger-id {
+      font-size: 6.6px;
+      color: #74837d;
+      word-break: break-all;
+    }
+
+    .scope-note {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border: 1px dashed #cad8ce;
+      border-radius: 9px;
+      background: #f8fbf6;
+      color: #65766f;
+      font-size: 7px;
+    }
+
+    .status-sync-note {
+      margin-top: 5px;
+      color: #725817;
+      font-size: 7px;
+    }
+
+    .template-version {
+      color: #d9e8e1;
+      font-weight: 800;
+    }
+
+  
+
+    /* =====================================================
+       EXECUTIVE PDF V2.2.1 - inherited executive polish
+       ===================================================== */
+    .daily-cash {
+      margin-top: 0;
+    }
+
+    .daily-cash table {
+      font-size: 7.1px;
+    }
+
+    .daily-cash th,
+    .daily-cash td {
+      padding-top: 4px;
+      padding-bottom: 4px;
+    }
+
+    .executive-ledger {
+      margin-bottom: 0;
+    }
+
+    .executive-ledger table {
+      table-layout: fixed;
+      font-size: 7.15px;
+    }
+
+    .executive-ledger th {
+      padding: 5px 3px;
+      font-size: 5.95px;
+    }
+
+    .executive-ledger td {
+      padding: 4px 3px;
+      line-height: 1.17;
+      page-break-inside: avoid;
+    }
+
+    .executive-ledger th:nth-child(1), .executive-ledger td:nth-child(1) { width: 8%; }
+    .executive-ledger th:nth-child(2), .executive-ledger td:nth-child(2) { width: 13%; }
+    .executive-ledger th:nth-child(3), .executive-ledger td:nth-child(3) { width: 17%; }
+    .executive-ledger th:nth-child(4), .executive-ledger td:nth-child(4) { width: 11%; }
+    .executive-ledger th:nth-child(5), .executive-ledger td:nth-child(5) { width: 13%; }
+    .executive-ledger th:nth-child(6), .executive-ledger td:nth-child(6) { width: 14%; }
+    .executive-ledger th:nth-child(7), .executive-ledger td:nth-child(7) { width: 9%; }
+    .executive-ledger th:nth-child(8), .executive-ledger td:nth-child(8) { width: 9%; }
+    .executive-ledger th:nth-child(9), .executive-ledger td:nth-child(9) { width: 16%; }
+
+    .executive-ledger .badge {
+      padding: 1px 4px;
+      font-size: 5.55px;
+    }
+
+    .executive-ledger .muted {
+      font-size: 6.25px;
+    }
+
+    .executive-ledger .ledger-id {
+      font-size: 5.9px;
+    }
+
+    .page-ledger .footer {
+      margin-top: 6px;
+    }
+
+  </style>
+</head>
+
+<body>
+  <div class="page">
+    <div class="hero">
+      <div class="hero-grid">
+        <div class="hero-left">
+          <div class="eyebrow">Executive Managerial Report · PDF V<?= PDF_TEMPLATE_VERSION ?></div>
+          <h1 class="hero-title"><?= safe(metadata.reportTitle, 'Executive Managerial Report THS V2') ?></h1>
+          <div class="hero-subtitle">
+            <?= safe(metadata.projectName, 'The Halimun Salak') ?> · Periode <?= safe(period.label, 'Semua Data') ?>
+          </div>
+          <div class="hero-scope">
+            <?= safe(period.scopeRule, 'Posisi portofolio memakai kondisi saat laporan dibuat; arus kas memakai tanggal kejadian.') ?>
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="meta-card">
+            <b>Engine</b>: <?= safe(metadata.engine, 'Shared Managerial Data Engine THS') ?><br>
+            <b>Engine Version</b>: <?= safe(metadata.version, '-') ?><br>
+            <b>PDF Template</b>: V<?= PDF_TEMPLATE_VERSION ?><br>
+            <b>Dibuat</b>: <?= safe(metadata.generatedAt, '-') ?><br>
+            <b>Dicetak oleh</b>: <?= safe(metadata.generatedBy, 'operator') ?><br>
+            <b>Source</b>: <?= safe(metadata.source, 'Sistem Admin THS') ?> · Read Only
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi primary">
+        <div class="kpi-label">Unit Terjual Aktif</div>
+        <div class="kpi-value"><?= num(current.soldUnit) ?></div>
+        <div class="kpi-help"><?= soldUnitPercent ?>% dari <?= num(current.totalUnit) ?> unit</div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Saldo Unit Saat Ini</div>
+        <div class="kpi-value"><?= compactMoney(current.currentAppliedBalance) ?></div>
+        <div class="kpi-help">Collection <?= collectionPercent ?>%</div>
+      </div>
+
+      <div class="kpi gold">
+        <div class="kpi-label">Tagihan Final Resmi</div>
+        <div class="kpi-value"><?= compactMoney(current.totalFinalOfficial) ?></div>
+        <div class="kpi-help"><?= num(current.finalDealCount) ?> final · <?= num(current.belumFinalCount) ?> estimasi</div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Sisa Estimasi</div>
+        <div class="kpi-value"><?= compactMoney(current.totalOutstandingEstimate) ?></div>
+        <div class="kpi-help"><?= outstandingPercent ?>% outstanding</div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi blue">
+        <div class="kpi-label">Uang Masuk Bruto</div>
+        <div class="kpi-value"><?= compactMoney(periodSummary.grossCashIn) ?></div>
+        <div class="kpi-help"><?= num(periodSummary.cashInCount) ?> kejadian kas masuk</div>
+      </div>
+
+      <div class="kpi red">
+        <div class="kpi-label">Refund Keluar</div>
+        <div class="kpi-value"><?= compactMoney(periodSummary.refundOut) ?></div>
+        <div class="kpi-help"><?= num(periodSummary.refundCount) ?> refund · <?= refundRate ?>% dari bruto</div>
+      </div>
+
+      <div class="kpi primary">
+        <div class="kpi-label">Net Cash Periode</div>
+        <div class="kpi-value"><?= compactMoney(periodSummary.netCash) ?></div>
+        <div class="kpi-help">Bruto dikurangi refund</div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Pending Finance</div>
+        <div class="kpi-value"><?= compactMoney(periodSummary.pendingAmount) ?></div>
+        <div class="kpi-help"><?= num(periodSummary.pendingCount) ?> transaksi belum Approved</div>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="panel">
+        <div class="panel-title">Current Portfolio Control</div>
+
+        <div class="progress-wrap">
+          <div class="progress-top">
+            <div class="progress-label">Collection terhadap estimasi</div>
+            <div class="progress-value"><?= collectionPercent ?>%</div>
+          </div>
+          <div class="progress-track"><span style="width:<?= clampPercent(collectionPercent) ?>%"></span></div>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-top">
+            <div class="progress-label">Finalisasi harga deal</div>
+            <div class="progress-value"><?= finalizationPercent ?>%</div>
+          </div>
+          <div class="progress-track"><span style="width:<?= clampPercent(finalizationPercent) ?>%"></span></div>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-top">
+            <div class="progress-label">Luas terjual</div>
+            <div class="progress-value"><?= soldLuasPercent ?>%</div>
+          </div>
+          <div class="progress-track"><span style="width:<?= clampPercent(soldLuasPercent) ?>%"></span></div>
+        </div>
+
+        <div class="mini-stat-grid">
+          <div class="mini-stat">
+            <strong><?= num(current.soldLuas) ?></strong>
+            <span>m² Terjual</span>
+          </div>
+          <div class="mini-stat">
+            <strong><?= num(current.availableUnit) ?></strong>
+            <span>Available</span>
+          </div>
+          <div class="mini-stat">
+            <strong><?= num(current.holdUnit) ?></strong>
+            <span>Hold</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel soft">
+        <div class="panel-title">Ledger Allocation</div>
+        <div class="metric-row">
+          <div class="metric-name">Saldo kas yang masih melekat</div>
+          <div class="metric-value"><?= compactMoney(current.currentCashLedgerBalance) ?></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-name">Saldo pindahan mutasi</div>
+          <div class="metric-value"><?= compactMoney(current.transferredBalance) ?></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-name">Total saldo unit saat ini</div>
+          <div class="metric-value"><?= compactMoney(current.currentAppliedBalance) ?></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-name">Mutasi audit periode</div>
+          <div class="metric-value"><?= compactMoney(periodSummary.mutationAuditAmount) ?></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-name">Jumlah event mutasi</div>
+          <div class="metric-value"><?= num(periodSummary.mutationEventCount) ?></div>
+        </div>
+      </div>
+
+      <div class="panel dark">
+        <div class="panel-title">Executive Notes</div>
+        <? if (executiveNotesDisplay.length) { ?>
+          <ol class="note-list" style="color:#e7f1ed;">
+            <? executiveNotesDisplay.forEach(function(note) { ?>
+              <li><?= safe(note, '-') ?></li>
+            <? }); ?>
+          </ol>
+        <? } else { ?>
+          <div style="color:#c6d8d1;">Belum ada catatan eksekutif.</div>
+        <? } ?>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">Perbandingan Status Operational vs Finance</div>
+        <div class="status-compare">
+          <div class="status-column">
+            <div class="status-title">Operational · MASTER_KAVLING_THS</div>
+            <? operationalRows.forEach(function(row) { ?>
+              <div class="status-row">
+                <div class="status-name"><span class="<?= badgeClass(row.label) ?>"><?= row.label ?></span></div>
+                <div class="status-number"><?= num(row.count) ?></div>
+                <div class="status-area"><?= num(row.luas) ?> m²</div>
+              </div>
+            <? }); ?>
+          </div>
+
+          <div class="status-column">
+            <div class="status-title">Finance · Saldo Approved Aktif</div>
+            <? financialRows.forEach(function(row) { ?>
+              <div class="status-row">
+                <div class="status-name"><span class="<?= badgeClass(row.label) ?>"><?= row.label ?></span></div>
+                <div class="status-number"><?= num(row.count) ?></div>
+                <div class="status-area"><?= num(row.luas) ?> m²</div>
+              </div>
+            <? }); ?>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Finance & Data Control</div>
+        <div class="cash-flow">
+          <div class="cash-box in">
+            <div class="cash-label">Pending</div>
+            <div class="cash-value"><?= compactMoney(periodSummary.pendingAmount) ?></div>
+            <div class="cash-help"><?= num(periodSummary.pendingCount) ?> transaksi</div>
+          </div>
+          <div class="cash-box out">
+            <div class="cash-label">Rejected</div>
+            <div class="cash-value"><?= compactMoney(periodSummary.rejectedAmount) ?></div>
+            <div class="cash-help"><?= num(periodSummary.rejectedCount) ?> transaksi</div>
+          </div>
+          <div class="cash-box net">
+            <div class="cash-label">Void Audit</div>
+            <div class="cash-value"><?= compactMoney(periodSummary.voidAmount) ?></div>
+            <div class="cash-help"><?= num(periodSummary.voidCount) ?> transaksi</div>
+          </div>
+        </div>
+
+        <div style="height:7px;"></div>
+
+        <div class="callout <?= mismatchCount > 0 ? 'warning' : '' ?>">
+          <div class="callout-title">Status Belum Sinkron</div>
+          <?= num(mismatchCount) ?> unit berbeda antara status Master dan hasil kalkulasi Finance.
+          <? if (mismatchCount > 0) { ?>
+            <div class="status-sync-note">Perbedaan ini dapat terjadi ketika transaksi masih Pending, Rejected, atau status Master belum dihitung ulang.</div>
+          <? } ?>
+        </div>
+
+        <? if (mutationFallbackCount > 0) { ?>
+          <div style="height:5px;"></div>
+          <div class="callout warning">
+            <div class="callout-title">Mutation Log Fallback</div>
+            <?= num(mutationFallbackCount) ?> saldo mutasi dipulihkan dari log tanpa menambah kas baru.
+          </div>
+        <? } ?>
+      </div>
+    </div>
+
+    <div class="footer">
+      <?= safe(metadata.projectName, 'The Halimun Salak') ?> · <?= safe(period.label, 'Semua Data') ?> · Engine <?= safe(metadata.version, '-') ?> · PDF V<?= PDF_TEMPLATE_VERSION ?>
+    </div>
+  </div>
+
+  <div class="page page-break agency-page">
+    <div class="section avoid-break">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Final vs Estimate Control</div>
+          <div class="section-subtitle">Status harga deal dan outstanding portfolio aktif.</div>
+        </div>
+        <div class="section-head-right">Current position · bukan arus kas periode</div>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:0;">
+        <div class="panel soft">
+          <div class="panel-title">Estimasi Tagihan</div>
+          <div class="metric-value" style="font-size:14px;text-align:left;"><?= compactMoney(finalEstimate.totalEstimatedBilling) ?></div>
+          <div class="muted" style="margin-top:4px;">Final + belum final</div>
+        </div>
+        <div class="panel soft">
+          <div class="panel-title">Final Official</div>
+          <div class="metric-value" style="font-size:14px;text-align:left;"><?= compactMoney(finalEstimate.totalFinalOfficial) ?></div>
+          <div class="muted" style="margin-top:4px;"><?= num(finalEstimate.finalDealCount) ?> unit final</div>
+        </div>
+        <div class="panel soft">
+          <div class="panel-title">Applied Balance</div>
+          <div class="metric-value" style="font-size:14px;text-align:left;"><?= compactMoney(finalEstimate.totalAppliedBalance) ?></div>
+          <div class="muted" style="margin-top:4px;">Saldo Approved aktif</div>
+        </div>
+        <div class="panel soft">
+          <div class="panel-title">Outstanding</div>
+          <div class="metric-value" style="font-size:14px;text-align:left;"><?= compactMoney(finalEstimate.totalOutstandingEstimate) ?></div>
+          <div class="muted" style="margin-top:4px;">Sisa estimasi portfolio</div>
+        </div>
+      </div>
+
+      <div style="height:7px;"></div>
+
+      <div class="mini-stat-grid">
+        <div class="mini-stat"><strong><?= num(finalEstimate.finalDealCount) ?></strong><span>Final Deal</span></div>
+        <div class="mini-stat"><strong><?= num(finalEstimate.belumFinalCount) ?></strong><span>Belum Final</span></div>
+        <div class="mini-stat"><strong><?= num(finalEstimate.bfEstimateCount) ?></strong><span>BF Estimasi</span></div>
+        <div class="mini-stat"><strong><?= num(finalEstimate.dpFinalCount) ?></strong><span>DP Final</span></div>
+        <div class="mini-stat"><strong><?= num(finalEstimate.lunasFinalCount) ?></strong><span>Lunas Final</span></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Agency Performance</div>
+          <div class="section-subtitle">Current portfolio dan pipeline Finance. Tabel akan berlanjut otomatis ketika jumlah agency bertambah.</div>
+        </div>
+        <div class="section-head-right">Menampilkan <?= num(agencyDisplay.length) ?> agency</div>
+      </div>
+
+      <? if (agencyFirstDisplay.length) { ?>
+        <table class="agency-table">
+          <thead>
+            <tr>
+              <th>Agency</th>
+              <th>Unit / Buyer</th>
+              <th>Luas</th>
+              <th>Estimasi</th>
+              <th>Final</th>
+              <th>Saldo Unit</th>
+              <th>Outstanding</th>
+              <th>Gross Periode</th>
+              <th>Refund</th>
+              <th>Net Cash</th>
+              <th>Pending</th>
+              <th>Status Deal</th>
+            </tr>
+          </thead>
+          <tbody>
+            <? agencyFirstDisplay.forEach(function(row) { ?>
+                <tr>
+                  <td class="strong"><?= safe(row.namaAgency, '-') ?></td>
+                  <td class="center">
+                    <b><?= num(row.currentUnitCount) ?></b> unit<br>
+                    <span class="muted"><?= num(row.currentBuyerCount) ?> buyer</span>
+                  </td>
+                  <td class="right"><?= num(row.totalLuas) ?> m²</td>
+                  <td class="money"><?= compactMoney(row.totalEstimatedBilling) ?></td>
+                  <td class="money"><?= compactMoney(row.totalFinalOfficial) ?></td>
+                  <td class="money"><?= compactMoney(row.totalAppliedBalance) ?></td>
+                  <td class="money"><?= compactMoney(row.totalOutstandingEstimate) ?></td>
+                  <td class="money"><?= compactMoney(row.periodGrossCashIn) ?></td>
+                  <td class="money negative"><?= Number(row.periodRefundOut || 0) > 0 ? compactMoney(-Number(row.periodRefundOut || 0)) : money(0) ?></td>
+                  <td class="money"><?= compactMoney(row.periodNetCash) ?></td>
+                  <td class="money"><?= compactMoney(row.pendingAmount) ?><br><span class="muted"><?= num(row.pendingCount) ?> trx</span></td>
+                  <td>
+                    <? var agencyState = agencyPortfolioState(row); ?>
+                    <span class="<?= agencyState.css ?>"><?= agencyState.label ?></span><br>
+                    <span class="muted"><?= agencyState.detail ?></span>
+                  </td>
+                </tr>
+            <? }); ?>
+          </tbody>
+        </table>
+        <? if (!agencyCompactMode && agencyDisplay.length > agencyFirstDisplay.length) { ?>
+          <div class="agency-continuation-note">Tabel agency dilanjutkan pada halaman berikutnya · <?= num(agencyDisplay.length - agencyFirstDisplay.length) ?> agency tersisa.</div>
+        <? } ?>
+      <? } else { ?>
+        <div class="callout">Belum ada data agency untuk scope laporan ini.</div>
+      <? } ?>
+    </div>
+
+    <? if (agencyCompactMode) { ?>
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Rekening & Payment Channel</div>
+          <div class="section-subtitle">Arus kas riil per rekening/metode pada periode. Klasifikasi berasal dari backend V2.</div>
+        </div>
+        <div class="section-head-right">Mutasi nonkas tidak dimasukkan</div>
+      </div>
+
+      <? if (rekeningDisplay.length) { ?>
+        <table>
+          <thead>
+            <tr>
+              <th>Rekening</th><th>Bank</th><th>Metode</th><th>Cash In</th><th>Refund</th><th>Gross Cash</th><th>Refund Out</th><th>Net Cash</th>
+            </tr>
+          </thead>
+          <tbody>
+            <? rekeningDisplay.forEach(function(row) { ?>
+              <tr>
+                <td class="strong"><?= safe(row.namaRekening, '-') ?></td>
+                <td><?= safe(row.namaBank, '-') ?></td>
+                <td><span class="badge slate"><?= safe(row.metodeBayar, '-') ?></span></td>
+                <td class="center"><?= num(row.cashInCount) ?></td>
+                <td class="center"><?= num(row.refundCount) ?></td>
+                <td class="money"><?= compactMoney(row.grossCashIn) ?></td>
+                <td class="money negative"><?= Number(row.refundOut || 0) > 0 ? compactMoney(-Number(row.refundOut || 0)) : money(0) ?></td>
+                <td class="money"><?= compactMoney(row.netCash) ?></td>
+              </tr>
+            <? }); ?>
+          </tbody>
+        </table>
+      <? } else { ?>
+        <div class="callout">Belum ada arus kas rekening pada periode ini.</div>
+      <? } ?>
+    </div>
+
+    <div class="section daily-cash">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Daily Cash Movement</div>
+          <div class="section-subtitle">Gross cash-in, refund, dan net cash berdasarkan tanggal kejadian.</div>
+        </div>
+        <div class="section-head-right">Maksimal <?= MAX_DAILY_ROWS ?> hari terbaru dalam scope</div>
+      </div>
+
+      <? if (dailyDisplay.length) { ?>
+        <table>
+          <thead>
+            <tr><th>Tanggal</th><th>Cash In Count</th><th>Refund Count</th><th>Gross Cash In</th><th>Refund Out</th><th>Net Cash</th></tr>
+          </thead>
+          <tbody>
+            <? dailyDisplay.forEach(function(row) { ?>
+              <tr>
+                <td class="strong"><?= safe(row.tanggal, '-') ?></td>
+                <td class="center"><?= num(row.cashInCount) ?></td>
+                <td class="center"><?= num(row.refundCount) ?></td>
+                <td class="money"><?= compactMoney(row.grossCashIn) ?></td>
+                <td class="money negative"><?= Number(row.refundOut || 0) > 0 ? compactMoney(-Number(row.refundOut || 0)) : money(0) ?></td>
+                <td class="money"><?= compactMoney(row.netCash) ?></td>
+              </tr>
+            <? }); ?>
+          </tbody>
+        </table>
+      <? } else { ?>
+        <div class="callout">Belum ada cash movement pada periode laporan.</div>
+      <? } ?>
+    </div>
+    <? } ?>
+  </div>
+
+  <? agencyContinuationChunks.forEach(function(agencyChunk, chunkIndex) { ?>
+    <div class="page page-break agency-page">
+      <div class="section">
+        <div class="section-head">
+          <div class="section-head-left">
+            <div class="section-title">Agency Performance - Lanjutan <?= num(chunkIndex + 1) ?></div>
+            <div class="section-subtitle">Kelanjutan rekap portfolio, pipeline Finance, dan arus kas per agency.</div>
+          </div>
+          <div class="section-head-right">Agency <?= num(agencyFirstDisplay.length + (chunkIndex * AGENCY_CONTINUATION_LIMIT) + 1) ?>-<?= num(agencyFirstDisplay.length + (chunkIndex * AGENCY_CONTINUATION_LIMIT) + agencyChunk.length) ?> dari <?= num(agencyDisplay.length) ?></div>
+        </div>
+
+        <table class="agency-table">
+          <thead>
+            <tr>
+              <th>Agency</th>
+              <th>Unit / Buyer</th>
+              <th>Luas</th>
+              <th>Estimasi</th>
+              <th>Final</th>
+              <th>Saldo Unit</th>
+              <th>Outstanding</th>
+              <th>Gross Periode</th>
+              <th>Refund</th>
+              <th>Net Cash</th>
+              <th>Pending</th>
+              <th>Status Deal</th>
+            </tr>
+          </thead>
+          <tbody>
+            <? agencyChunk.forEach(function(row) { ?>
+                <tr>
+                  <td class="strong"><?= safe(row.namaAgency, '-') ?></td>
+                  <td class="center">
+                    <b><?= num(row.currentUnitCount) ?></b> unit<br>
+                    <span class="muted"><?= num(row.currentBuyerCount) ?> buyer</span>
+                  </td>
+                  <td class="right"><?= num(row.totalLuas) ?> m²</td>
+                  <td class="money"><?= compactMoney(row.totalEstimatedBilling) ?></td>
+                  <td class="money"><?= compactMoney(row.totalFinalOfficial) ?></td>
+                  <td class="money"><?= compactMoney(row.totalAppliedBalance) ?></td>
+                  <td class="money"><?= compactMoney(row.totalOutstandingEstimate) ?></td>
+                  <td class="money"><?= compactMoney(row.periodGrossCashIn) ?></td>
+                  <td class="money negative"><?= Number(row.periodRefundOut || 0) > 0 ? compactMoney(-Number(row.periodRefundOut || 0)) : money(0) ?></td>
+                  <td class="money"><?= compactMoney(row.periodNetCash) ?></td>
+                  <td class="money"><?= compactMoney(row.pendingAmount) ?><br><span class="muted"><?= num(row.pendingCount) ?> trx</span></td>
+                  <td>
+                    <? var agencyState = agencyPortfolioState(row); ?>
+                    <span class="<?= agencyState.css ?>"><?= agencyState.label ?></span><br>
+                    <span class="muted"><?= agencyState.detail ?></span>
+                  </td>
+                </tr>
+            <? }); ?>
+          </tbody>
+        </table>
+
+        <? if (chunkIndex === agencyContinuationChunks.length - 1 && hiddenAgencyCount > 0) { ?>
+          <div class="scope-note"><?= num(hiddenAgencyCount) ?> agency lainnya tidak ditampilkan karena batas keamanan template.</div>
+        <? } ?>
+      </div>
+    </div>
+  <? }); ?>
+
+  <? if (!agencyCompactMode) { ?>
+    <div class="page page-break cash-page">
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Rekening & Payment Channel</div>
+          <div class="section-subtitle">Arus kas riil per rekening/metode pada periode. Klasifikasi berasal dari backend V2.</div>
+        </div>
+        <div class="section-head-right">Mutasi nonkas tidak dimasukkan</div>
+      </div>
+
+      <? if (rekeningDisplay.length) { ?>
+        <table>
+          <thead>
+            <tr>
+              <th>Rekening</th><th>Bank</th><th>Metode</th><th>Cash In</th><th>Refund</th><th>Gross Cash</th><th>Refund Out</th><th>Net Cash</th>
+            </tr>
+          </thead>
+          <tbody>
+            <? rekeningDisplay.forEach(function(row) { ?>
+              <tr>
+                <td class="strong"><?= safe(row.namaRekening, '-') ?></td>
+                <td><?= safe(row.namaBank, '-') ?></td>
+                <td><span class="badge slate"><?= safe(row.metodeBayar, '-') ?></span></td>
+                <td class="center"><?= num(row.cashInCount) ?></td>
+                <td class="center"><?= num(row.refundCount) ?></td>
+                <td class="money"><?= compactMoney(row.grossCashIn) ?></td>
+                <td class="money negative"><?= Number(row.refundOut || 0) > 0 ? compactMoney(-Number(row.refundOut || 0)) : money(0) ?></td>
+                <td class="money"><?= compactMoney(row.netCash) ?></td>
+              </tr>
+            <? }); ?>
+          </tbody>
+        </table>
+      <? } else { ?>
+        <div class="callout">Belum ada arus kas rekening pada periode ini.</div>
+      <? } ?>
+    </div>
+
+    <div class="section daily-cash">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Daily Cash Movement</div>
+          <div class="section-subtitle">Gross cash-in, refund, dan net cash berdasarkan tanggal kejadian.</div>
+        </div>
+        <div class="section-head-right">Maksimal <?= MAX_DAILY_ROWS ?> hari terbaru dalam scope</div>
+      </div>
+
+      <? if (dailyDisplay.length) { ?>
+        <table>
+          <thead>
+            <tr><th>Tanggal</th><th>Cash In Count</th><th>Refund Count</th><th>Gross Cash In</th><th>Refund Out</th><th>Net Cash</th></tr>
+          </thead>
+          <tbody>
+            <? dailyDisplay.forEach(function(row) { ?>
+              <tr>
+                <td class="strong"><?= safe(row.tanggal, '-') ?></td>
+                <td class="center"><?= num(row.cashInCount) ?></td>
+                <td class="center"><?= num(row.refundCount) ?></td>
+                <td class="money"><?= compactMoney(row.grossCashIn) ?></td>
+                <td class="money negative"><?= Number(row.refundOut || 0) > 0 ? compactMoney(-Number(row.refundOut || 0)) : money(0) ?></td>
+                <td class="money"><?= compactMoney(row.netCash) ?></td>
+              </tr>
+            <? }); ?>
+          </tbody>
+        </table>
+      <? } else { ?>
+        <div class="callout">Belum ada cash movement pada periode laporan.</div>
+      <? } ?>
+    </div>
+    </div>
+  <? } ?>
+
+  <div class="page page-break page-ledger">
+    <div class="section executive-ledger">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Latest Executive Ledger</div>
+          <div class="section-subtitle">Event terbaru yang paling relevan untuk review manajemen. Audit lengkap tetap tersedia di aplikasi.</div>
+        </div>
+        <div class="section-head-right">Maksimal <?= MAX_TRANSACTION_ROWS ?> event terbaru</div>
+      </div>
+
+      <? if (transactionDisplay.length) { ?>
+        <table>
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th>Klasifikasi</th>
+              <th>Buyer / Kavling</th>
+              <th>Agency</th>
+              <th>Status</th>
+              <th>Channel</th>
+              <th>Cash Periode</th>
+              <th>Saldo Unit</th>
+              <th>Ringkasan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <? transactionDisplay.forEach(function(row) { ?>
+              <tr>
+                <td><?= dateShort(row.eventDate) ?></td>
+                <td>
+                  <span class="<?= badgeClass(row.financialClass) ?>"><?= classLabel(row.financialClass) ?></span><br>
+                  <span class="muted"><?= recordLabel(row.recordState) ?></span>
+                </td>
+                <td>
+                  <span class="strong"><?= safe(row.namaBuyer, '-') ?></span><br>
+                  <span class="muted"><?= safe(row.blokNoKavling || row.idKavling, '-') ?> · <?= safe(row.type, '-') ?> · <?= num(row.luas) ?> m²</span>
+                </td>
+                <td>
+                  <?= safe(row.namaAgency, '-') ?><br>
+                  <span class="muted"><?= safe(row.namaMarketing, '-') ?></span>
+                </td>
+                <td>
+                  <span class="<?= badgeClass(row.paymentStatus) ?>"><?= safe(row.paymentStatus, '-') ?></span><br>
+                  <span class="<?= badgeClass(row.validasiFinance) ?>"><?= safe(row.validasiFinance, '-') ?></span><br>
+                  <span class="muted"><?= safe(row.statusTransaksi, '-') ?></span>
+                </td>
+                <td>
+                  <?= safe(row.metodeBayar, '-') ?><br>
+                  <span class="muted"><?= safe(row.namaRekening || row.namaBank, '-') ?></span>
+                </td>
+                <td class="money <?= Number(row.signedPeriodCash || 0) < 0 ? 'negative' : '' ?>"><?= compactMoney(row.signedPeriodCash) ?></td>
+                <td class="money <?= Number(row.currentAppliedAmount || 0) < 0 ? 'negative' : '' ?>"><?= compactMoney(row.currentAppliedAmount) ?></td>
+                <td class="ledger-summary">
+                  <span class="ledger-id"><?= safe(row.idTransaksi || row.sourceId, '-') ?></span><br>
+                  <?= safe(row.catatan, '-') ?>
+                  <? if (row.fallbackReason) { ?><br><span class="muted"><?= safe(row.fallbackReason, '-') ?></span><? } ?>
+                </td>
+              </tr>
+            <? }); ?>
+          </tbody>
+        </table>
+
+        <? if (hiddenTransactionCount > 0) { ?>
+          <div class="scope-note"><?= num(hiddenTransactionCount) ?> event lainnya tidak ditampilkan agar laporan tetap executive. Gunakan halaman audit transaksi di aplikasi untuk melihat seluruh histori.</div>
+        <? } ?>
+      <? } else { ?>
+        <div class="callout">Tidak ada ledger activity pada periode ini.</div>
+      <? } ?>
+    </div>
+
+    <div class="footer">
+      Cash Periode hanya berisi kas riil. Saldo Unit dapat berisi saldo mutasi nonkas yang melekat pada unit aktif.
+    </div>
+  </div>
+
+  <div class="page page-break">
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Data Quality & Finance Control</div>
+          <div class="section-subtitle">Pemeriksaan otomatis terhadap master, transaksi, log, dan sinkronisasi status Finance.</div>
+        </div>
+        <div class="section-head-right">Read-only audit</div>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:0;">
+        <div class="panel soft">
+          <div class="panel-title">Master Unit</div>
+          <div class="metric-value" style="font-size:15px;text-align:left;"><?= num(dataQuality.masterUnitCount) ?></div>
+        </div>
+        <div class="panel soft">
+          <div class="panel-title">Transaction Rows</div>
+          <div class="metric-value" style="font-size:15px;text-align:left;"><?= num(dataQuality.transactionRowCount) ?></div>
+        </div>
+        <div class="panel soft">
+          <div class="panel-title">Portfolio Aktif</div>
+          <div class="metric-value" style="font-size:15px;text-align:left;"><?= num(dataQuality.currentPortfolioUnitCount) ?></div>
+        </div>
+        <div class="panel <?= Number(dataQuality.operationalFinancialMismatchCount || 0) > 0 ? 'soft' : '' ?>">
+          <div class="panel-title">Status Belum Sinkron</div>
+          <div class="metric-value" style="font-size:15px;text-align:left;"><?= num(dataQuality.operationalFinancialMismatchCount) ?></div>
+        </div>
+      </div>
+
+      <div style="height:7px;"></div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Audit Item</th>
+            <th>Jumlah</th>
+            <th>Detail Ringkas</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="strong">Duplicate Transaction ID</td>
+            <td class="center"><?= num((dataQuality.duplicateTransactionIds || []).length) ?></td>
+            <td><?= joinLimited(dataQuality.duplicateTransactionIds, 8) ?></td>
+            <td><span class="<?= badgeClass((dataQuality.duplicateTransactionIds || []).length ? 'Rejected' : 'Approved') ?>"><?= (dataQuality.duplicateTransactionIds || []).length ? 'Perlu Cek' : 'Aman' ?></span></td>
+          </tr>
+          <tr>
+            <td class="strong">Missing Price Unit</td>
+            <td class="center"><?= num((dataQuality.missingPriceUnits || []).length) ?></td>
+            <td><?= joinLimited(dataQuality.missingPriceUnits, 8) ?></td>
+            <td><span class="<?= badgeClass((dataQuality.missingPriceUnits || []).length ? 'Pending' : 'Approved') ?>"><?= (dataQuality.missingPriceUnits || []).length ? 'Perlu Cek' : 'Aman' ?></span></td>
+          </tr>
+          <tr>
+            <td class="strong">Negative Balance Unit</td>
+            <td class="center"><?= num((dataQuality.negativeBalanceUnits || []).length) ?></td>
+            <td><?= joinLimited(dataQuality.negativeBalanceUnits, 8) ?></td>
+            <td><span class="<?= badgeClass((dataQuality.negativeBalanceUnits || []).length ? 'Rejected' : 'Approved') ?>"><?= (dataQuality.negativeBalanceUnits || []).length ? 'Kritis' : 'Aman' ?></span></td>
+          </tr>
+          <tr>
+            <td class="strong">Pending Upgrade</td>
+            <td class="center"><?= num((dataQuality.pendingUpgradeTransactionIds || []).length) ?></td>
+            <td><?= joinLimited(dataQuality.pendingUpgradeTransactionIds, 8) ?></td>
+            <td><span class="<?= badgeClass((dataQuality.pendingUpgradeTransactionIds || []).length ? 'Pending' : 'Approved') ?>"><?= (dataQuality.pendingUpgradeTransactionIds || []).length ? 'Follow Up' : 'Aman' ?></span></td>
+          </tr>
+          <? if (mutationFallbackCount > 0) { ?>
+            <tr>
+              <td class="strong">Mutation Log Fallback</td>
+              <td class="center"><?= num(mutationFallbackCount) ?></td>
+              <td><?= joinLimited(dataQuality.mutationFallbackLogIds, 8) ?></td>
+              <td><span class="badge amber">Recovered</span></td>
+            </tr>
+          <? } ?>
+          <? if ((dataQuality.missingMutationTransactionIds || []).length > 0) { ?>
+            <tr>
+              <td class="strong">Missing Mutation Transaction</td>
+              <td class="center"><?= num((dataQuality.missingMutationTransactionIds || []).length) ?></td>
+              <td><?= joinLimited(dataQuality.missingMutationTransactionIds, 8) ?></td>
+              <td><span class="badge amber">Perlu Backfill</span></td>
+            </tr>
+          <? } ?>
+          <tr>
+            <? var refundTransactionCount = (dataQuality.refundTransactionIds || []).length; ?>
+            <td class="strong">Refund Transaction</td>
+            <td class="center"><?= num(refundTransactionCount) ?></td>
+            <td><?= joinLimited(dataQuality.refundTransactionIds, 8) ?></td>
+            <td><span class="<?= refundTransactionCount > 0 ? 'badge blue' : 'badge green' ?>"><?= refundTransactionCount > 0 ? 'Audit' : 'Aman' ?></span></td>
+          </tr>
+          <tr>
+            <? var refundLogCount = (dataQuality.refundLogIds || []).length; ?>
+            <td class="strong">Refund Log</td>
+            <td class="center"><?= num(refundLogCount) ?></td>
+            <td><?= joinLimited(dataQuality.refundLogIds, 8) ?></td>
+            <td><span class="<?= refundLogCount > 0 ? 'badge blue' : 'badge green' ?>"><?= refundLogCount > 0 ? 'Audit' : 'Aman' ?></span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Status Belum Sinkron: Pending & Review</div>
+          <div class="section-subtitle">Unit dengan status Master yang belum sama dengan posisi saldo Approved. Sebagian dapat merupakan kondisi wajar saat menunggu approval Finance.</div>
+        </div>
+        <div class="section-head-right">Maksimal <?= MAX_MISMATCH_ROWS ?> unit</div>
+      </div>
+
+      <? if (mismatchDisplay.length) { ?>
+        <table>
+          <thead>
+            <tr>
+              <th>ID Kavling</th>
+              <th>Kavling</th>
+              <th>Status Master</th>
+              <th>Status Finance</th>
+              <th>Kategori</th>
+              <th>Penjelasan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <? mismatchDisplay.forEach(function(row) { ?>
+              <tr>
+                <? var syncState = mismatchState(row); ?>
+                <td class="strong"><?= safe(row.idKavling, '-') ?></td>
+                <td><?= safe(row.blokNoKavling, '-') ?></td>
+                <td><span class="<?= badgeClass(row.operationalStatus) ?>"><?= safe(row.operationalStatus, '-') ?></span></td>
+                <td><span class="<?= badgeClass(row.financialStatus) ?>"><?= safe(row.financialStatus, '-') ?></span></td>
+                <td><span class="<?= syncState.css ?>"><?= syncState.label ?></span></td>
+                <td><?= safe(row.reason, '-') ?></td>
+              </tr>
+            <? }); ?>
+          </tbody>
+        </table>
+      <? } else { ?>
+        <div class="callout">Seluruh status Master sudah sinkron dengan posisi saldo Approved pada saat laporan dibuat.</div>
+      <? } ?>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <div class="section-title">Definisi Angka Utama</div>
+          <div class="section-subtitle">Standar pembacaan laporan agar Dashboard, PDF, dan Super Admin memakai arti yang sama.</div>
+        </div>
+      </div>
+
+      <? if (definitions.length) { ?>
+        <? for (var i = 0; i < definitions.length; i += 2) { ?>
+          <div class="definition-grid">
+            <div class="definition-card">
+              <strong><?= safe(definitions[i].label, definitions[i].key) ?></strong>
+              <?= safe(definitions[i].definition, '-') ?>
+            </div>
+
+            <? if (definitions[i + 1]) { ?>
+              <div class="definition-card">
+                <strong><?= safe(definitions[i + 1].label, definitions[i + 1].key) ?></strong>
+                <?= safe(definitions[i + 1].definition, '-') ?>
+              </div>
+            <? } else { ?>
+              <div class="definition-card" style="visibility:hidden;"></div>
+            <? } ?>
+          </div>
+        <? } ?>
+      <? } else { ?>
+        <div class="callout">Belum ada definisi dari Shared Managerial Engine.</div>
+      <? } ?>
+    </div>
+
+    <div class="footer">
+      Dokumen otomatis · Shared Managerial Data Engine <?= safe(metadata.version, '-') ?> · PDF Template V<?= PDF_TEMPLATE_VERSION ?> · Sistem Admin THS v6 · Read Only
+    </div>
+  </div>
+</body>
+</html>

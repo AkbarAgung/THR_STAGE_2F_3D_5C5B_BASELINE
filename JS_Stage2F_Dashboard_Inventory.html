@@ -1,0 +1,769 @@
+<script>
+  /**
+   * =========================================================
+   * STAGE 2F.3D.4B — DASHBOARD SEMANTIC UI CONSUMER
+   * Sistem Admin THR
+   * Version: 2F.3D.4B-v1.0.0
+   * =========================================================
+   *
+   * SOURCE OF TRUTH:
+   *   getStage2FDashboardInventoryReadModelTHR()
+   *
+   * CONTRACT:
+   * - Client-side/read-only consumer.
+   * - No DB writes.
+   * - No patch to submit/finance/harga deal/mutation/managerial/agency/receivable.
+   * - Legacy Dashboard remains available as fallback.
+   * - Legacy inventory cards are hidden ONLY after Stage 2F model loads successfully.
+   * - NUP is rendered as Hak Pilih NUP / Presales Right.
+   * - Physical area comes ONLY from inventory.physical.
+   * - Product Type cards are generated dynamically from productTypes[].
+   */
+
+  (function () {
+    "use strict";
+
+    const STATE = {
+      stage: "2F.3D.4B",
+      version: "2F.3D.4B-v1.0.0",
+      model: null,
+      loading: false,
+      loadError: "",
+      renderError: "",
+      requestSeq: 0,
+    };
+
+    function txt(value) {
+      return String(value == null ? "" : value).trim();
+    }
+
+    function num(value) {
+      const n = Number(value || 0);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function fmt(value) {
+      if (typeof formatNumber === "function") {
+        return formatNumber(num(value));
+      }
+
+      return new Intl.NumberFormat("id-ID").format(num(value));
+    }
+
+    function esc(value) {
+      if (typeof escapeHtml === "function") {
+        return escapeHtml(txt(value));
+      }
+
+      return txt(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function dashboardPage() {
+      return document.getElementById("page-dashboard");
+    }
+
+    function ensureRoot() {
+      const page = dashboardPage();
+      if (!page) return null;
+
+      let root = document.getElementById("stage2fDashboardInventoryTHR");
+
+      if (!root) {
+        root = document.createElement("div");
+        root.id = "stage2fDashboardInventoryTHR";
+        root.className = "stage2f-dashboard-inventory-thr";
+        root.setAttribute("data-stage", STATE.stage);
+
+        const legacyCards = Array.from(page.children).find(function (el) {
+          return el.classList && el.classList.contains("cards");
+        });
+
+        if (legacyCards) {
+          page.insertBefore(root, legacyCards);
+        } else {
+          page.appendChild(root);
+        }
+      }
+
+      return root;
+    }
+
+    function getLegacyInventoryNodes() {
+      const page = dashboardPage();
+      if (!page) return [];
+
+      const nodes = [];
+
+      Array.from(page.children).forEach(function (el) {
+        if (el.id === "stage2fDashboardInventoryTHR") return;
+
+        if (el.classList && el.classList.contains("cards")) {
+          nodes.push(el);
+          return;
+        }
+
+        if (el.classList && el.classList.contains("section")) {
+          const title = el.querySelector(".section-title");
+          const titleText = txt(title && title.textContent).toLowerCase();
+
+          if (titleText.includes("rekap per type")) {
+            nodes.push(el);
+          }
+        }
+      });
+
+      return nodes;
+    }
+
+    function setLegacyFallbackVisible(visible) {
+      getLegacyInventoryNodes().forEach(function (el) {
+        el.classList.toggle("stage2f-dashboard-legacy-hidden-thr", !visible);
+        el.setAttribute("aria-hidden", visible ? "false" : "true");
+      });
+    }
+
+    function patchDashboardHeader() {
+      const page = dashboardPage();
+      if (!page || page.classList.contains("hidden")) return;
+
+      const title = document.querySelector(".page-title");
+      const subtitle = document.querySelector(".page-subtitle");
+
+      if (title) {
+        title.textContent = "Dashboard THR";
+      }
+
+      if (subtitle) {
+        subtitle.textContent =
+          "Monitoring Hak Pilih NUP, Kavling Fisik, status inventory, dan Product Type.";
+      }
+    }
+
+    function statusValue(status, key) {
+      return num(status && status[key]);
+    }
+
+    function renderStatusMiniGrid(title, subtitle, status, domainClass) {
+      const items = [
+        ["Available", statusValue(status, "available")],
+        ["BF", statusValue(status, "bf")],
+        ["DP", statusValue(status, "dp")],
+        ["Lunas", statusValue(status, "lunas")],
+        ["Hold", statusValue(status, "hold")],
+      ];
+
+      return `
+      <section class="stage2f-dash-panel-thr ${esc(domainClass || "")}">
+        <div class="stage2f-dash-panel-head-thr">
+          <div>
+            <div class="stage2f-dash-eyebrow-thr">STATUS INVENTORY</div>
+            <h3>${esc(title)}</h3>
+            <p>${esc(subtitle)}</p>
+          </div>
+        </div>
+
+        <div class="stage2f-dash-status-grid-thr">
+          ${items
+            .map(function (item) {
+              return `
+                <div class="stage2f-dash-status-card-thr">
+                  <span>${esc(item[0])}</span>
+                  <strong>${fmt(item[1])}</strong>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      </section>
+    `;
+    }
+
+    function renderProductTypes(model) {
+      const productTypes = Array.isArray(model.productTypes)
+        ? model.productTypes
+        : [];
+
+      if (!productTypes.length) {
+        return `
+        <section class="stage2f-dash-panel-thr">
+          <div class="stage2f-dash-panel-head-thr">
+            <div>
+              <div class="stage2f-dash-eyebrow-thr">PRODUCT CATALOG</div>
+              <h3>Product Type Kavling Fisik</h3>
+              <p>Belum ada Product Type aktif yang dapat ditampilkan.</p>
+            </div>
+          </div>
+        </section>
+      `;
+      }
+
+      const sorted = productTypes.slice().sort(function (a, b) {
+        const sa = Number(a.sortOrder);
+        const sb = Number(b.sortOrder);
+
+        if (Number.isFinite(sa) && Number.isFinite(sb) && sa !== sb) {
+          return sa - sb;
+        }
+
+        return txt(a.displayName || a.typeName).localeCompare(
+          txt(b.displayName || b.typeName),
+          "id",
+        );
+      });
+
+      return `
+      <section class="stage2f-dash-panel-thr">
+        <div class="stage2f-dash-panel-head-thr">
+          <div>
+            <div class="stage2f-dash-eyebrow-thr">DYNAMIC PRODUCT CATALOG</div>
+            <h3>Product Type Kavling Fisik</h3>
+            <p>
+              Tipe berasal dari database. Angka unit dan luas hanya menghitung
+              Kavling Fisik yang aktif.
+            </p>
+          </div>
+
+          <div class="stage2f-dash-count-pill-thr">
+            ${fmt(sorted.length)} Type
+          </div>
+        </div>
+
+        <div class="stage2f-dash-product-grid-thr">
+          ${sorted
+            .map(function (item) {
+              return `
+                <article
+                  class="stage2f-dash-product-card-thr"
+                  data-stage2f-product-code="${esc(item.typeCode)}"
+                >
+                  <div class="stage2f-dash-product-top-thr">
+                    <div>
+                      <span class="stage2f-dash-product-code-thr">
+                        ${esc(item.typeCode || "-")}
+                      </span>
+                      <strong>
+                        ${esc(item.displayName || item.typeName || "-")}
+                      </strong>
+                    </div>
+
+                    <span class="stage2f-dash-active-pill-thr">
+                      ${fmt(item.activePhysical)} Aktif
+                    </span>
+                  </div>
+
+                  <div class="stage2f-dash-product-metrics-thr">
+                    <div>
+                      <span>Available</span>
+                      <strong>${fmt(item.status && item.status.available)}</strong>
+                    </div>
+                    <div>
+                      <span>BF</span>
+                      <strong>${fmt(item.status && item.status.bf)}</strong>
+                    </div>
+                    <div>
+                      <span>DP</span>
+                      <strong>${fmt(item.status && item.status.dp)}</strong>
+                    </div>
+                    <div>
+                      <span>Lunas</span>
+                      <strong>${fmt(item.status && item.status.lunas)}</strong>
+                    </div>
+                  </div>
+
+                  <div class="stage2f-dash-product-foot-thr">
+                    <span>Luas Fisik Aktif</span>
+                    <strong>${fmt(item.totalLuas)} m²</strong>
+                  </div>
+                </article>
+              `;
+            })
+            .join("")}
+        </div>
+      </section>
+    `;
+    }
+
+    function renderModel(model) {
+      const root = ensureRoot();
+      if (!root) return;
+
+      STATE.renderError = "";
+
+      try {
+        const presales =
+          model.inventory && model.inventory.presales
+            ? model.inventory.presales
+            : {};
+
+        const physical =
+          model.inventory && model.inventory.physical
+            ? model.inventory.physical
+            : {};
+
+        const migration = model.migration || {};
+
+        root.innerHTML = `
+        <div class="stage2f-dash-contract-bar-thr">
+          <div>
+            <span class="stage2f-dash-live-dot-thr"></span>
+            <strong>Stage 2F Inventory Semantics</strong>
+            <span>Hak Pilih NUP dipisahkan dari Kavling Fisik</span>
+          </div>
+          <span class="stage2f-dash-contract-pill-thr">
+            ${model.contractValid ? "CONTRACT VALID" : "CHECK DATA"}
+          </span>
+        </div>
+
+        <section class="stage2f-dash-overview-thr">
+          <article class="stage2f-dash-domain-card-thr presales">
+            <div class="stage2f-dash-domain-label-thr">PRESALES RIGHT</div>
+            <div class="stage2f-dash-domain-title-thr">Hak Pilih NUP</div>
+            <div
+              class="stage2f-dash-domain-value-thr"
+              data-stage2f-kpi="presales-total"
+            >
+              ${fmt(presales.total)}
+            </div>
+            <div class="stage2f-dash-domain-sub-thr">
+              ${fmt(presales.status && presales.status.available)} Available ·
+              ${fmt(presales.status && presales.status.bf)} BF
+            </div>
+            <div class="stage2f-dash-domain-note-thr">
+              Bukan Kavling Fisik · Luas Fisik 0 m²
+            </div>
+          </article>
+
+          <article class="stage2f-dash-domain-card-thr physical">
+            <div class="stage2f-dash-domain-label-thr">PHYSICAL INVENTORY</div>
+            <div class="stage2f-dash-domain-title-thr">Kavling Fisik Aktif</div>
+            <div
+              class="stage2f-dash-domain-value-thr"
+              data-stage2f-kpi="physical-total"
+            >
+              ${fmt(physical.total)}
+            </div>
+            <div class="stage2f-dash-domain-sub-thr">
+              Luas Fisik Aktif
+              <strong data-stage2f-kpi="physical-area">
+                ${fmt(physical.totalLuas)} m²
+              </strong>
+            </div>
+            <div class="stage2f-dash-domain-note-thr">
+              ${fmt(migration.mappedPhysical)} record fisik sudah terpetakan ·
+              ${fmt(migration.activePhysical)} aktif
+            </div>
+          </article>
+
+          <article class="stage2f-dash-domain-card-thr catalog">
+            <div class="stage2f-dash-domain-label-thr">PRODUCT CATALOG</div>
+            <div class="stage2f-dash-domain-title-thr">Type Aktif</div>
+            <div
+              class="stage2f-dash-domain-value-thr"
+              data-stage2f-kpi="catalog-count"
+            >
+              ${fmt(model.catalog && model.catalog.products)}
+            </div>
+            <div class="stage2f-dash-domain-sub-thr">
+              ${esc(((model.catalog && model.catalog.productCodes) || []).join(" · "))}
+            </div>
+            <div class="stage2f-dash-domain-note-thr">
+              Dynamic dari database · future type otomatis ikut
+            </div>
+          </article>
+        </section>
+
+        <div class="stage2f-dash-two-col-thr">
+          ${renderStatusMiniGrid(
+            "Status Hak Pilih NUP",
+            "Status operasional Presales Right. Tidak dihitung sebagai unit atau luas fisik.",
+            presales.status || {},
+            "presales",
+          )}
+
+          ${renderStatusMiniGrid(
+            "Status Kavling Fisik",
+            "Hanya UNIT_KIND = KAVLING aktif yang masuk ke KPI physical inventory.",
+            physical.status || {},
+            "physical",
+          )}
+        </div>
+
+        ${renderProductTypes(model)}
+      `;
+
+        root.classList.remove("stage2f-dashboard-error-thr");
+        root.setAttribute("data-stage2f-loaded", "true");
+        root.setAttribute(
+          "data-stage2f-contract-valid",
+          model.contractValid ? "true" : "false",
+        );
+
+        if (model.contractValid) {
+          setLegacyFallbackVisible(false);
+        } else {
+          setLegacyFallbackVisible(true);
+        }
+
+        patchDashboardHeader();
+        patchMobileHome(model);
+      } catch (error) {
+        STATE.renderError =
+          error && error.message ? error.message : String(error || "");
+        renderFailure(error);
+      }
+    }
+
+    function renderLoading() {
+      const root = ensureRoot();
+      if (!root) return;
+
+      root.classList.remove("stage2f-dashboard-error-thr");
+      root.setAttribute("data-stage2f-loaded", "false");
+
+      root.innerHTML = `
+      <div class="stage2f-dash-loading-thr">
+        <span class="stage2f-dash-spinner-thr"></span>
+        <div>
+          <strong>Memuat Inventory Stage 2F...</strong>
+          <span>Memisahkan Hak Pilih NUP dan Kavling Fisik.</span>
+        </div>
+      </div>
+    `;
+    }
+
+    function renderFailure(error) {
+      const root = ensureRoot();
+      if (!root) return;
+
+      const message =
+        error && error.message
+          ? error.message
+          : String(error || "Unknown error");
+
+      root.classList.add("stage2f-dashboard-error-thr");
+      root.setAttribute("data-stage2f-loaded", "false");
+
+      root.innerHTML = `
+      <div class="stage2f-dash-error-thr">
+        <strong>Stage 2F Inventory tidak dapat dimuat.</strong>
+        <span>${esc(message)}</span>
+        <button type="button" onclick="reloadStage2FDashboardInventoryTHR()">
+          Coba Lagi
+        </button>
+      </div>
+    `;
+
+      // SAFETY: never leave operator without dashboard data.
+      setLegacyFallbackVisible(true);
+    }
+
+    function patchMobileHome(model) {
+      const root = document.querySelector(".ths-mobile-home");
+      if (!root || !model || !model.inventory) return;
+
+      const presales = model.inventory.presales || {};
+      const physical = model.inventory.physical || {};
+      const status = presales.status || {};
+
+      const mapping = {
+        mobileKpiBF: status.bf,
+        mobileKpiDP: status.dp,
+        mobileKpiLunas: status.lunas,
+        mobileKpiAvailable: status.available,
+        mobileKpiTotalUnit: presales.total,
+      };
+
+      Object.keys(mapping).forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = fmt(mapping[id]);
+      });
+
+      const physicalEl = document.getElementById("mobileKpiLuas");
+      if (physicalEl) {
+        physicalEl.textContent =
+          fmt(physical.total) + " Kavling · " + fmt(physical.totalLuas) + " m²";
+      }
+
+      const moneyLabels = root.querySelectorAll(".mhome-money-label");
+      if (moneyLabels[0]) moneyLabels[0].textContent = "Hak Pilih NUP";
+      if (moneyLabels[1]) moneyLabels[1].textContent = "Kavling Fisik";
+
+      root.querySelectorAll(".mhome-kpi-caption").forEach(function (el) {
+        el.textContent = "Hak NUP";
+      });
+
+      const sectionSubs = root.querySelectorAll(".mhome-section-sub");
+      if (sectionSubs[0]) {
+        sectionSubs[0].textContent =
+          "Status Hak Pilih NUP dan inventory fisik.";
+      }
+    }
+
+    function loadSemanticInventory(options) {
+      options = options || {};
+
+      if (STATE.loading && !options.force) {
+        return Promise.resolve(STATE.model);
+      }
+
+      STATE.loading = true;
+      STATE.loadError = "";
+      const seq = ++STATE.requestSeq;
+
+      renderLoading();
+
+      return runServer("getStage2FDashboardInventoryReadModelTHR")
+        .then(function (model) {
+          if (seq !== STATE.requestSeq) return STATE.model;
+
+          STATE.loading = false;
+          STATE.model = model || null;
+
+          if (!model || model.contractValid !== true) {
+            const message =
+              model && model.errors && model.errors.length
+                ? "Inventory contract memiliki error."
+                : "Inventory contract tidak valid.";
+
+            throw new Error(message);
+          }
+
+          renderModel(model);
+          return model;
+        })
+        .catch(function (error) {
+          if (seq !== STATE.requestSeq) return STATE.model;
+
+          STATE.loading = false;
+          STATE.loadError =
+            error && error.message ? error.message : String(error || "");
+
+          renderFailure(error);
+          console.error("[STAGE 2F.3D.4B][LOAD_ERROR]", error);
+
+          return null;
+        });
+    }
+
+    window.reloadStage2FDashboardInventoryTHR = function () {
+      return loadSemanticInventory({ force: true });
+    };
+
+    /**
+     * Wrap current dashboard renderer.
+     * JS_Legacy/mobile wrappers have already loaded before 4B.
+     */
+    const previousRenderDashboard = window.renderDashboard;
+
+    if (typeof previousRenderDashboard === "function") {
+      window.renderDashboard = function renderDashboardStage2F3D4BTHR() {
+        previousRenderDashboard.apply(this, arguments);
+        patchDashboardHeader();
+        loadSemanticInventory({ force: true });
+      };
+    }
+
+    /**
+     * Wrap current page navigation so header semantics stay correct.
+     */
+    const previousShowPage = window.showPage;
+
+    if (typeof previousShowPage === "function") {
+      window.showPage = function showPageStage2F3D4BTHR(pageName, button) {
+        const result = previousShowPage.apply(this, arguments);
+
+        if (pageName === "dashboard") {
+          setTimeout(function () {
+            patchDashboardHeader();
+
+            if (STATE.model && STATE.model.contractValid) {
+              renderModel(STATE.model);
+            } else {
+              loadSemanticInventory();
+            }
+          }, 0);
+        }
+
+        return result;
+      };
+    }
+
+    /**
+     * Browser verifier.
+     *
+     * Run on Dashboard after Stage 2F semantic UI is visible:
+     * verifyStage2FDashboardSemanticConsumerTHR()
+     */
+    window.verifyStage2FDashboardSemanticConsumerTHR = function () {
+      const model = STATE.model;
+      const root = document.getElementById("stage2fDashboardInventoryTHR");
+
+      const productCards = root
+        ? Array.from(root.querySelectorAll("[data-stage2f-product-code]"))
+        : [];
+
+      const renderedCodes = productCards.map(function (el) {
+        return txt(el.getAttribute("data-stage2f-product-code"));
+      });
+
+      const expectedCodes =
+        model && model.productTypes
+          ? model.productTypes.map(function (item) {
+              return txt(item.typeCode);
+            })
+          : [];
+
+      const presalesRendered = num(
+        root && root.querySelector('[data-stage2f-kpi="presales-total"]')
+          ? root
+              .querySelector('[data-stage2f-kpi="presales-total"]')
+              .textContent.replace(/\D/g, "")
+          : 0,
+      );
+
+      const physicalRendered = num(
+        root && root.querySelector('[data-stage2f-kpi="physical-total"]')
+          ? root
+              .querySelector('[data-stage2f-kpi="physical-total"]')
+              .textContent.replace(/\D/g, "")
+          : 0,
+      );
+
+      const physicalAreaText = txt(
+        root && root.querySelector('[data-stage2f-kpi="physical-area"]')
+          ? root.querySelector('[data-stage2f-kpi="physical-area"]').textContent
+          : "",
+      );
+
+      const legacyNodes = getLegacyInventoryNodes();
+      const legacyHidden =
+        legacyNodes.length > 0 &&
+        legacyNodes.every(function (el) {
+          return el.classList.contains("stage2f-dashboard-legacy-hidden-thr");
+        });
+
+      const rootText = txt(root && root.textContent);
+
+      const checks = {
+        modelLoaded: !!model,
+        contractValid: !!(model && model.contractValid),
+        semanticRootExists: !!root,
+        semanticRootLoaded: !!(
+          root && root.getAttribute("data-stage2f-loaded") === "true"
+        ),
+
+        presalesCountMatches:
+          !!model && presalesRendered === num(model.inventory.presales.total),
+
+        physicalCountMatches:
+          !!model && physicalRendered === num(model.inventory.physical.total),
+
+        physicalAreaMatches:
+          !!model &&
+          physicalAreaText.includes(
+            fmt(model.inventory.physical.totalLuas) + " m²",
+          ),
+
+        nupAreaNotPhysical:
+          !!model &&
+          num(model.inventory.presales.physicalArea) === 0 &&
+          rootText.includes("Luas Fisik 0 m²"),
+
+        productCardCountMatches:
+          !!model && productCards.length === model.productTypes.length,
+
+        productCodesMatch:
+          !!model &&
+          expectedCodes.length === renderedCodes.length &&
+          expectedCodes.every(function (code) {
+            return renderedCodes.indexOf(code) !== -1;
+          }),
+
+        legacyInventoryHiddenAfterSuccess: legacyHidden,
+
+        legacyHardcodedTypeSectionNotVisible: legacyNodes
+          .filter(function (el) {
+            return txt(el.textContent).toLowerCase().includes("rekap per type");
+          })
+          .every(function (el) {
+            return el.classList.contains("stage2f-dashboard-legacy-hidden-thr");
+          }),
+
+        headerSemantic:
+          txt(
+            document.querySelector(".page-title") &&
+              document.querySelector(".page-title").textContent,
+          ) === "Dashboard THR" &&
+          txt(
+            document.querySelector(".page-subtitle") &&
+              document.querySelector(".page-subtitle").textContent,
+          ).includes("Hak Pilih NUP"),
+
+        loadErrorEmpty: STATE.loadError === "",
+        renderErrorEmpty: STATE.renderError === "",
+      };
+
+      const success = Object.keys(checks).every(function (key) {
+        return checks[key] === true;
+      });
+
+      const payload = {
+        stage: STATE.stage,
+        version: STATE.version,
+        mode: "BROWSER_VERIFY_READ_ONLY",
+        status: success ? "PASS" : "FAIL",
+        success: success,
+
+        inventory: model
+          ? {
+              presales: {
+                expected: model.inventory.presales.total,
+                rendered: presalesRendered,
+                physicalArea: model.inventory.presales.physicalArea,
+              },
+              physical: {
+                expected: model.inventory.physical.total,
+                rendered: physicalRendered,
+                totalLuas: model.inventory.physical.totalLuas,
+              },
+            }
+          : null,
+
+        catalog: model
+          ? {
+              expectedCount: model.productTypes.length,
+              renderedCount: productCards.length,
+              expectedCodes: expectedCodes,
+              renderedCodes: renderedCodes,
+            }
+          : null,
+
+        checks: checks,
+        loadError: STATE.loadError,
+        renderError: STATE.renderError,
+      };
+
+      console.log(
+        "[STAGE 2F.3D.4B][BROWSER_VERIFY] " + JSON.stringify(payload),
+      );
+
+      return payload;
+    };
+
+    document.addEventListener("DOMContentLoaded", function () {
+      setTimeout(function () {
+        const page = dashboardPage();
+
+        if (page && !page.classList.contains("hidden")) {
+          patchDashboardHeader();
+          loadSemanticInventory();
+        }
+      }, 250);
+    });
+  })();
+</script>

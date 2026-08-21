@@ -1,0 +1,866 @@
+<script>
+  /**
+   * =========================================================
+   * STAGE 2F.3D.4C — FINAL DASHBOARD
+   * BROWSER RECONCILIATION
+   * Sistem Admin THR
+   * Version: 2F.3D.4C-v1.0.0
+   * =========================================================
+   *
+   * IMPORTANT:
+   * - Diagnostic only.
+   * - NO observer.
+   * - NO automatic boot.
+   * - NO DOM write.
+   * - NO database write.
+   * - Runs ONLY when verifier function is manually called.
+   */
+
+  (function () {
+    "use strict";
+
+    const FINAL_4C = {
+      stage: "2F.3D.4C",
+      version: "2F.3D.4C-v1.0.0",
+    };
+
+    function text(value) {
+      return String(value == null ? "" : value).trim();
+    }
+
+    function normalize(value) {
+      return text(value).toLowerCase();
+    }
+
+    function code(value) {
+      return text(value).toUpperCase();
+    }
+
+    function numberFromText(value) {
+      const cleaned = text(value).replace(/\./g, "").replace(/,/g, "");
+
+      const match = cleaned.match(/-?\d+/);
+
+      return match ? Number(match[0]) : 0;
+    }
+
+    function sameSet(a, b) {
+      const left = Array.from(
+        new Set((a || []).map(code).filter(Boolean)),
+      ).sort();
+
+      const right = Array.from(
+        new Set((b || []).map(code).filter(Boolean)),
+      ).sort();
+
+      if (left.length !== right.length) {
+        return false;
+      }
+
+      return left.every(function (value, index) {
+        return value === right[index];
+      });
+    }
+
+    function serverCall(functionName) {
+      return new Promise(function (resolve, reject) {
+        if (
+          typeof google === "undefined" ||
+          !google.script ||
+          !google.script.run
+        ) {
+          reject(new Error("google.script.run tidak tersedia."));
+
+          return;
+        }
+
+        const runner = google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(function (error) {
+            reject(error);
+          });
+
+        if (typeof runner[functionName] !== "function") {
+          reject(new Error(functionName + "() tidak tersedia pada server."));
+
+          return;
+        }
+
+        runner[functionName]();
+      });
+    }
+
+    function pageDashboard() {
+      return document.getElementById("page-dashboard");
+    }
+
+    function semanticRoot() {
+      return document.getElementById("stage2fDashboardInventoryTHR");
+    }
+
+    function isHidden(element) {
+      if (!element) {
+        return true;
+      }
+
+      if (element.classList.contains("stage2f-dashboard-legacy-hidden-thr")) {
+        return true;
+      }
+
+      if (element.getAttribute("aria-hidden") === "true") {
+        return true;
+      }
+
+      const style = window.getComputedStyle(element);
+
+      return style.display === "none" || style.visibility === "hidden";
+    }
+
+    function getLegacyInventoryNodes() {
+      const page = pageDashboard();
+
+      if (!page) {
+        return [];
+      }
+
+      const result = [];
+
+      Array.from(page.children).forEach(function (element) {
+        if (element.id === "stage2fDashboardInventoryTHR") {
+          return;
+        }
+
+        if (element.classList && element.classList.contains("cards")) {
+          result.push(element);
+          return;
+        }
+
+        if (element.classList && element.classList.contains("section")) {
+          const title = element.querySelector(".section-title");
+
+          if (
+            normalize(title && title.textContent).includes("rekap per type")
+          ) {
+            result.push(element);
+          }
+        }
+      });
+
+      return result;
+    }
+
+    function readStatusPanel(root, titleText) {
+      const expected = normalize(titleText);
+
+      const panel = Array.from(
+        root.querySelectorAll(".stage2f-dash-panel-thr"),
+      ).find(function (element) {
+        const title = element.querySelector("h3");
+
+        return normalize(title && title.textContent) === expected;
+      });
+
+      const result = {
+        found: !!panel,
+        available: 0,
+        bf: 0,
+        dp: 0,
+        lunas: 0,
+        hold: 0,
+      };
+
+      if (!panel) {
+        return result;
+      }
+
+      panel
+        .querySelectorAll(".stage2f-dash-status-card-thr")
+        .forEach(function (card) {
+          const label = normalize(
+            card.querySelector("span") &&
+              card.querySelector("span").textContent,
+          );
+
+          const value = numberFromText(
+            card.querySelector("strong") &&
+              card.querySelector("strong").textContent,
+          );
+
+          if (label === "available") {
+            result.available = value;
+          } else if (label === "bf") {
+            result.bf = value;
+          } else if (label === "dp") {
+            result.dp = value;
+          } else if (label === "lunas") {
+            result.lunas = value;
+          } else if (label === "hold") {
+            result.hold = value;
+          }
+        });
+
+      return result;
+    }
+
+    function readProductCodes(root) {
+      return Array.from(root.querySelectorAll("[data-stage2f-product-code]"))
+        .map(function (element) {
+          return code(element.getAttribute("data-stage2f-product-code"));
+        })
+        .filter(Boolean);
+    }
+
+    function getKpiNumber(root, name) {
+      const element = root.querySelector('[data-stage2f-kpi="' + name + '"]');
+
+      return numberFromText(element && element.textContent);
+    }
+
+    function browserWidthCheck() {
+      const documentElement = document.documentElement;
+
+      if (window.innerWidth > 720) {
+        return true;
+      }
+
+      if (!documentElement) {
+        return false;
+      }
+
+      return documentElement.scrollWidth <= documentElement.clientWidth + 2;
+    }
+
+    // =========================================================
+    // STAGE 2F.3D.4C-R1
+    // GLOBAL HEADER CONTEXT RESOLVER
+    // READ ONLY — BROWSER VERIFIER ONLY
+    // =========================================================
+
+    function stage2f4CNormalizeHeaderTextTHR_(value) {
+      return String(value == null ? "" : value)
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function stage2f4CBuildHeaderCandidateTHR_(
+      source,
+      titleElement,
+      subtitleElement
+    ) {
+      return {
+        source: source,
+
+        exists:
+          !!titleElement ||
+          !!subtitleElement,
+
+        title: stage2f4CNormalizeHeaderTextTHR_(
+          titleElement
+            ? titleElement.textContent
+            : ""
+        ),
+
+        subtitle: stage2f4CNormalizeHeaderTextTHR_(
+          subtitleElement
+            ? subtitleElement.textContent
+            : ""
+        )
+      };
+    }
+
+    function stage2f4CResolveHeaderContextTHR_() {
+      const candidates = [
+        stage2f4CBuildHeaderCandidateTHR_(
+          "DESKTOP_GLOBAL",
+          document.querySelector(".page-title"),
+          document.querySelector(".page-subtitle")
+        ),
+
+        stage2f4CBuildHeaderCandidateTHR_(
+          "MOBILE_ADAPTIVE",
+          document.getElementById("mobilePageTitle"),
+          document.getElementById("mobilePageSubtitle")
+        )
+      ].filter(function (candidate) {
+        return candidate.exists === true;
+      });
+
+      const expectedTitle = "Dashboard THR";
+
+      function subtitleIsSemantic(value) {
+        const normalized =
+          stage2f4CNormalizeHeaderTextTHR_(value)
+            .toLowerCase();
+
+        return (
+          normalized.indexOf("hak pilih nup") !== -1 &&
+          normalized.indexOf("kavling fisik") !== -1
+        );
+      }
+
+      const titleMatch =
+        candidates.find(function (candidate) {
+          return candidate.title === expectedTitle;
+        }) || null;
+
+      const subtitleMatch =
+        candidates.find(function (candidate) {
+          return subtitleIsSemantic(
+            candidate.subtitle
+          );
+        }) || null;
+
+      const pairedMatch =
+        candidates.find(function (candidate) {
+          return (
+            candidate.title === expectedTitle &&
+            subtitleIsSemantic(
+              candidate.subtitle
+            )
+          );
+        }) || null;
+
+      return {
+        candidates: candidates,
+
+        titleCorrect:
+          !!titleMatch,
+
+        subtitleSemantic:
+          !!subtitleMatch,
+
+        titleSource:
+          titleMatch
+            ? titleMatch.source
+            : "",
+
+        subtitleSource:
+          subtitleMatch
+            ? subtitleMatch.source
+            : "",
+
+        pairedSource:
+          pairedMatch
+            ? pairedMatch.source
+            : "",
+
+        title:
+          pairedMatch
+            ? pairedMatch.title
+            : (
+                titleMatch
+                  ? titleMatch.title
+                  : ""
+              ),
+
+        subtitle:
+          pairedMatch
+            ? pairedMatch.subtitle
+            : (
+                subtitleMatch
+                  ? subtitleMatch.subtitle
+                  : ""
+              )
+      };
+    }
+
+    /**
+     * =========================================================
+     * PUBLIC — FINAL BROWSER RECONCILIATION
+     * =========================================================
+     *
+     * Run:
+     *
+     * await verifyStage2FDashboardFinalBrowserTHR()
+     */
+    window.verifyStage2FDashboardFinalBrowserTHR = async function () {
+      let model = null;
+
+      let base4B = null;
+      let baseR1 = null;
+      let baseR11 = null;
+
+      let serverError = "";
+      let verifierError = "";
+
+      try {
+        model = await serverCall("getStage2FDashboardInventoryReadModelTHR");
+      } catch (error) {
+        serverError =
+          error && error.message ? error.message : String(error || "");
+      }
+
+      try {
+        if (
+          typeof window.verifyStage2FDashboardSemanticConsumerTHR === "function"
+        ) {
+          base4B = window.verifyStage2FDashboardSemanticConsumerTHR();
+        }
+
+        if (typeof window.verifyStage2FDashboardR1THR === "function") {
+          baseR1 = window.verifyStage2FDashboardR1THR();
+        }
+
+        if (typeof window.verifyStage2FDashboardR11THR === "function") {
+          baseR11 = await window.verifyStage2FDashboardR11THR();
+        }
+      } catch (error) {
+        verifierError =
+          error && error.message ? error.message : String(error || "");
+      }
+
+      const page = pageDashboard();
+
+      const root = semanticRoot();
+
+      const presales =
+        model && model.inventory && model.inventory.presales
+          ? model.inventory.presales
+          : {};
+
+      const physical =
+        model && model.inventory && model.inventory.physical
+          ? model.inventory.physical
+          : {};
+
+      const presalesStatus = presales.status || {};
+
+      const physicalStatus = physical.status || {};
+
+      const renderedPresales = root ? getKpiNumber(root, "presales-total") : 0;
+
+      const renderedPhysical = root ? getKpiNumber(root, "physical-total") : 0;
+
+      const physicalAreaElement = root
+        ? root.querySelector('[data-stage2f-kpi="physical-area"]')
+        : null;
+
+      const renderedPhysicalArea = numberFromText(
+        physicalAreaElement && physicalAreaElement.textContent,
+      );
+
+      const presalesPanel = root
+        ? readStatusPanel(root, "Status Hak Pilih NUP")
+        : { found: false };
+
+      const physicalPanel = root
+        ? readStatusPanel(root, "Status Kavling Fisik")
+        : { found: false };
+
+      const expectedCodes =
+        model && model.catalog && Array.isArray(model.catalog.productCodes)
+          ? model.catalog.productCodes
+          : [];
+
+      const renderedCodes = root ? readProductCodes(root) : [];
+
+      const legacyNodes = getLegacyInventoryNodes();
+
+      const legacyHidden = legacyNodes.every(isHidden);
+
+      const hardcodedTypeVisible = legacyNodes.some(function (element) {
+        return (
+          !isHidden(element) &&
+          normalize(element.textContent).includes("rekap per type")
+        );
+      });
+
+      const pageTitle = page ? page.querySelector(".page-title") : null;
+
+      const pageSubtitle = page ? page.querySelector(".page-subtitle") : null;
+
+      const rootText = text(root && root.textContent);
+
+      const r11Runtime = baseR11 && baseR11.runtime ? baseR11.runtime : {};
+
+      const headerContext = stage2f4CResolveHeaderContextTHR_();
+
+      const checks = {
+        /**
+         * DEPENDENCIES
+         */
+        modelLoaded: !!model,
+
+        modelContractValid: !!model && model.contractValid === true,
+
+        base4BPass:
+          !!base4B && base4B.status === "PASS" && base4B.success === true,
+
+        baseR1Pass:
+          !!baseR1 && baseR1.status === "PASS" && baseR1.success === true,
+
+        baseR11Pass:
+          !!baseR11 && baseR11.status === "PASS" && baseR11.success === true,
+
+        /**
+         * SEMANTIC ROOT
+         */
+        pageExists: !!page,
+
+        semanticRootExists: !!root,
+
+        semanticRootLoaded:
+          !!root && root.getAttribute("data-stage2f-loaded") === "true",
+
+        semanticContractValid:
+          !!root && root.getAttribute("data-stage2f-contract-valid") === "true",
+
+        /**
+         * INVENTORY TOTAL
+         */
+        presalesTotalMatches:
+          !!model && renderedPresales === Number(presales.total || 0),
+
+        physicalTotalMatches:
+          !!model && renderedPhysical === Number(physical.total || 0),
+
+        physicalAreaMatches:
+          !!model && renderedPhysicalArea === Number(physical.totalLuas || 0),
+
+        /**
+         * NUP MUST NEVER BECOME PHYSICAL AREA
+         */
+        nupPhysicalAreaZero:
+          !!model && Number(presales.physicalArea || 0) === 0,
+
+        nupSemanticCopyPresent: rootText.includes("Bukan Kavling Fisik"),
+
+        /**
+         * NUP STATUS RECONCILIATION
+         */
+        presalesPanelExists: presalesPanel.found === true,
+
+        presalesAvailableMatches:
+          presalesPanel.available === Number(presalesStatus.available || 0),
+
+        presalesBFMatches: presalesPanel.bf === Number(presalesStatus.bf || 0),
+
+        presalesDPMatches: presalesPanel.dp === Number(presalesStatus.dp || 0),
+
+        presalesLunasMatches:
+          presalesPanel.lunas === Number(presalesStatus.lunas || 0),
+
+        presalesHoldMatches:
+          presalesPanel.hold === Number(presalesStatus.hold || 0),
+
+        /**
+         * PHYSICAL STATUS RECONCILIATION
+         */
+        physicalPanelExists: physicalPanel.found === true,
+
+        physicalAvailableMatches:
+          physicalPanel.available === Number(physicalStatus.available || 0),
+
+        physicalBFMatches: physicalPanel.bf === Number(physicalStatus.bf || 0),
+
+        physicalDPMatches: physicalPanel.dp === Number(physicalStatus.dp || 0),
+
+        physicalLunasMatches:
+          physicalPanel.lunas === Number(physicalStatus.lunas || 0),
+
+        physicalHoldMatches:
+          physicalPanel.hold === Number(physicalStatus.hold || 0),
+
+        /**
+         * PRODUCT CATALOG
+         */
+        catalogCountMatches: renderedCodes.length === expectedCodes.length,
+
+        catalogCodesMatch: sameSet(renderedCodes, expectedCodes),
+
+        /**
+         * LEGACY LEAKAGE
+         */
+        legacyInventoryHidden: legacyHidden,
+
+        legacyHardcodedTypeNotVisible: hardcodedTypeVisible === false,
+
+        /**
+         * HEADER SEMANTICS
+         */
+        // headerTitleCorrect:
+        //   text(pageTitle && pageTitle.textContent) === "Dashboard THR",
+
+        headerTitleCorrect:
+          headerContext.titleCorrect === true,
+
+        // headerSubtitleSemantic: text(
+        //   pageSubtitle && pageSubtitle.textContent,
+        // ).includes("Hak Pilih NUP"),
+
+        headerSubtitleSemantic:
+          headerContext.subtitleSemantic === true,
+
+        /**
+         * R1.1 RUNTIME STABILITY
+         */
+        runtimeIdleStable: Number(r11Runtime.idleDelta) === 0,
+
+        runtimeBurstCoalesced: Number(r11Runtime.burstDelta) <= 1,
+
+        runtimePostBurstStable: Number(r11Runtime.postBurstIdleDelta) === 0,
+
+        /**
+         * RESPONSIVE GUARD
+         */
+        noHorizontalOverflow: browserWidthCheck(),
+
+        /**
+         * ERROR GUARDS
+         */
+        base4BLoadErrorEmpty: !base4B || text(base4B.loadError) === "",
+
+        base4BRenderErrorEmpty: !base4B || text(base4B.renderError) === "",
+
+        r1ErrorEmpty: !baseR1 || text(baseR1.r1Error) === "",
+
+        r11ErrorEmpty: !baseR11 || text(baseR11.r11Error) === "",
+
+        r11VerifierErrorEmpty: !baseR11 || text(baseR11.verifierError) === "",
+
+        serverErrorEmpty: serverError === "",
+
+        verifierErrorEmpty: verifierError === "",
+      };
+
+      const success = Object.keys(checks).every(function (key) {
+        return checks[key] === true;
+      });
+
+      const payload = {
+        stage: FINAL_4C.stage,
+        version: FINAL_4C.version,
+        mode: "FINAL_BROWSER_RECONCILIATION",
+
+        status: success ? "PASS" : "FAIL",
+        success: success,
+
+        headerContext: headerContext,
+
+        viewport: {
+          width: window.innerWidth,
+
+          mobile: window.innerWidth <= 720,
+        },
+
+        inventory: {
+          presales: {
+            expected: Number(presales.total || 0),
+
+            rendered: renderedPresales,
+
+            statusExpected: {
+              available: Number(presalesStatus.available || 0),
+
+              bf: Number(presalesStatus.bf || 0),
+
+              dp: Number(presalesStatus.dp || 0),
+
+              lunas: Number(presalesStatus.lunas || 0),
+
+              hold: Number(presalesStatus.hold || 0),
+            },
+
+            statusRendered: presalesPanel,
+          },
+
+          physical: {
+            expected: Number(physical.total || 0),
+
+            rendered: renderedPhysical,
+
+            areaExpected: Number(physical.totalLuas || 0),
+
+            areaRendered: renderedPhysicalArea,
+
+            statusExpected: {
+              available: Number(physicalStatus.available || 0),
+
+              bf: Number(physicalStatus.bf || 0),
+
+              dp: Number(physicalStatus.dp || 0),
+
+              lunas: Number(physicalStatus.lunas || 0),
+
+              hold: Number(physicalStatus.hold || 0),
+            },
+
+            statusRendered: physicalPanel,
+          },
+        },
+
+        catalog: {
+          expectedCount: expectedCodes.length,
+
+          renderedCount: renderedCodes.length,
+
+          expectedCodes: expectedCodes,
+
+          renderedCodes: renderedCodes,
+        },
+
+        runtime: {
+          idleDelta: r11Runtime.idleDelta,
+
+          burstDelta: r11Runtime.burstDelta,
+
+          postBurstIdleDelta: r11Runtime.postBurstIdleDelta,
+        },
+
+        checks: checks,
+
+        dependencies: {
+          base4B: base4B,
+          baseR1: baseR1,
+          baseR11: baseR11,
+        },
+
+        serverError: serverError,
+
+        verifierError: verifierError,
+      };
+
+      console.log(
+        "[STAGE 2F.3D.4C][BROWSER_RECONCILIATION] " + JSON.stringify(payload),
+      );
+
+      if (!success) {
+        console.error(
+          "[STAGE 2F.3D.4C][BROWSER_RECONCILIATION_FAILED] " +
+            JSON.stringify(checks),
+        );
+      }
+
+      return payload;
+    };
+
+    /**
+     * =========================================================
+     * PUBLIC — FINAL AGGREGATOR
+     * =========================================================
+     *
+     * THIS is the official final Stage 2F.3D.4C
+     * PASS / FAIL gate.
+     *
+     * Run:
+     *
+     * await verifyStage2FDashboardFinalReconciliationTHR()
+     */
+    window.verifyStage2FDashboardFinalReconciliationTHR = async function () {
+      let serverAudit = null;
+      let baseline = null;
+      let browser = null;
+
+      let serverAuditError = "";
+      let baselineError = "";
+      let browserError = "";
+
+      try {
+        serverAudit = await serverCall("auditStage2FDashboardFinalTHR");
+      } catch (error) {
+        serverAuditError =
+          error && error.message ? error.message : String(error || "");
+      }
+
+      try {
+        baseline = await serverCall("verifyStage2FDashboardFinalBaselineTHR");
+      } catch (error) {
+        baselineError =
+          error && error.message ? error.message : String(error || "");
+      }
+
+      try {
+        browser = await window.verifyStage2FDashboardFinalBrowserTHR();
+      } catch (error) {
+        browserError =
+          error && error.message ? error.message : String(error || "");
+      }
+
+      const checks = {
+        serverAuditPass:
+          !!serverAudit &&
+          serverAudit.status === "PASS" &&
+          serverAudit.success === true,
+
+        baselinePass:
+          !!baseline && baseline.status === "PASS" && baseline.success === true,
+
+        browserPass:
+          !!browser && browser.status === "PASS" && browser.success === true,
+
+        serverWarningsEmpty:
+          !!serverAudit &&
+          Array.isArray(serverAudit.warnings) &&
+          serverAudit.warnings.length === 0,
+
+        serverErrorsEmpty:
+          !!serverAudit &&
+          Array.isArray(serverAudit.errors) &&
+          serverAudit.errors.length === 0,
+
+        runtimeIdleStable:
+          !!browser &&
+          !!browser.runtime &&
+          Number(browser.runtime.idleDelta) === 0,
+
+        runtimeBurstCoalesced:
+          !!browser &&
+          !!browser.runtime &&
+          Number(browser.runtime.burstDelta) <= 1,
+
+        runtimePostBurstStable:
+          !!browser &&
+          !!browser.runtime &&
+          Number(browser.runtime.postBurstIdleDelta) === 0,
+
+        serverAuditErrorEmpty: serverAuditError === "",
+
+        baselineErrorEmpty: baselineError === "",
+
+        browserErrorEmpty: browserError === "",
+      };
+
+      const success = Object.keys(checks).every(function (key) {
+        return checks[key] === true;
+      });
+
+      const result = {
+        stage: FINAL_4C.stage,
+
+        version: FINAL_4C.version,
+
+        mode: "FINAL_DASHBOARD_ACCEPTANCE_GATE",
+
+        status: success ? "PASS" : "FAIL",
+
+        success: success,
+
+        checks: checks,
+
+        serverAudit: serverAudit,
+
+        baseline: baseline,
+
+        browser: browser,
+
+        errors: {
+          serverAudit: serverAuditError,
+
+          baseline: baselineError,
+
+          browser: browserError,
+        },
+      };
+
+      console.log("[STAGE 2F.3D.4C][FINAL_GATE] " + JSON.stringify(result));
+
+      if (!success) {
+        console.error(
+          "[STAGE 2F.3D.4C][FINAL_GATE_FAILED] " + JSON.stringify(checks),
+        );
+      }
+
+      return result;
+    };
+  })();
+</script>

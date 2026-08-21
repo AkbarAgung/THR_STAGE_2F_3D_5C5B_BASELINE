@@ -1,0 +1,1953 @@
+<script>
+
+/* =========================
+   DETAIL MODULE
+   Detail Transaksi, Detail Kavling, Detail Buyer
+   ========================= */
+
+// GLOBAL DATA
+    // TRANSACTION LIST DATA
+    let transactionListData = [];
+    // KAVLING DETAIL OPTIONS
+    let kavlingDetailOptions = [];
+    // BUYER DETAIL
+    let buyerDetailOptions = [];
+
+// LOAD TRANSACTION LIST
+    function loadTransactionList() {
+      const container = document.getElementById('transactionList');
+
+      if (container) {
+        container.innerHTML = '<div class="loading">Memuat data transaksi...</div>';
+      }
+
+      API.getAllTransactions()
+        .then(function(data) {
+          transactionListData = data || [];
+          renderTransactionList();
+        })
+        .catch(function(error) {
+          if (container) {
+            container.innerHTML =
+              '<div class="empty">Gagal memuat transaksi: ' +
+              escapeHtml(error.message) +
+              '</div>';
+          }
+        });
+    }
+// END LOAD TRANSACTION LIST 
+
+// RENDER TRANSACTION - LIST
+    function renderTransactionList() {
+      const search = document.getElementById('transactionSearchInput')?.value.toLowerCase().trim() || '';
+      const paymentStatus = document.getElementById('transactionStatusFilter')?.value || '';
+      const activeStatus = document.getElementById('transactionActiveFilter')?.value || '';
+
+      let rows = transactionListData || [];
+
+      rows = rows.filter(row => {
+        const combined = row.rawSearchText || Object.values(row)
+          .map(value => String(value || ''))
+          .join(' ')
+          .toLowerCase();
+
+        const matchSearch = !search || combined.includes(search);
+        const matchPayment = !paymentStatus || row.paymentStatus === paymentStatus;
+        const matchActive = !activeStatus || row.statusTransaksi === activeStatus;
+
+        return matchSearch && matchPayment && matchActive;
+      });
+
+      const count = document.getElementById('transactionListCount');
+      if (count) {
+        count.innerText = 'Menampilkan ' + rows.length + ' transaksi';
+      }
+
+      const container = document.getElementById('transactionList');
+
+      if (!rows.length) {
+        container.innerHTML = '<div class="empty">Belum ada transaksi yang cocok.</div>';
+        return;
+      }
+
+      let html = '';
+
+      rows.forEach(row => {
+        const price = getDetailTransaksiPriceSnapshotTHS(row);
+
+        const hargaKesepakatan = Number(row.hargaKesepakatan || price.hargaDealAktif || 0);
+        const nominalBayar = Number(row.nominalBayar || 0);
+        const sisaBayar = Number(row.sisaBayar || 0);
+
+        const totalMasuk = hargaKesepakatan > 0
+          ? Math.max(hargaKesepakatan - sisaBayar, nominalBayar)
+          : nominalBayar;
+
+        const progress = hargaKesepakatan > 0
+          ? Math.min(Math.round((totalMasuk / hargaKesepakatan) * 100), 100)
+          : 0;
+
+        const statusBayar = row.paymentStatus || '-';
+        const statusDeal = price.statusHargaDeal || 'Belum Final';
+        const validasiFinance = row.validasiFinance || 'Pending';
+
+        const feeFinalText = Number(price.feeFinal || 0) > 0
+          ? 'Rp ' + formatNumber(price.feeFinal)
+          : 'Belum resmi';
+
+        html += `
+          <div class="trx-list-r8-card-ths">
+            <div class="trx-list-r8-head-ths">
+              <div>
+                <div class="trx-list-r8-buyer-ths">${escapeHtml(row.namaBuyer || '-')}</div>
+                <div class="trx-list-r8-meta-ths">
+                  ${escapeHtml(row.idTransaksi || '-')} · ${escapeHtml(row.blokNoKavling || '-')} · ${escapeHtml(row.idKavling || '-')}
+                </div>
+              </div>
+
+              <div class="trx-list-r8-badges-ths">
+                <span class="trx-list-r8-pill-ths trx-list-r8-pill-main-ths">${escapeHtml(statusBayar)}</span>
+                <span class="trx-list-r8-pill-ths">${escapeHtml(statusDeal)}</span>
+              </div>
+            </div>
+
+            <div class="trx-list-r8-progress-ths">
+              <div class="trx-list-r8-progress-top-ths">
+                <span>Progress pembayaran</span>
+                <strong>${progress}%</strong>
+              </div>
+              <div class="trx-list-r8-bar-ths">
+                <div style="width:${progress}%"></div>
+              </div>
+            </div>
+
+            <div class="trx-list-r8-grid-ths">
+              <div class="trx-list-r8-item-ths">
+                <span>No HP</span>
+                <strong>${escapeHtml(row.noHpBuyer || '-')}</strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Type / Luas</span>
+                <strong>${escapeHtml(row.type || '-')} · ${formatNumber(row.luas || 0)} m²</strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Nominal Row</span>
+                <strong>Rp ${formatNumber(nominalBayar)}</strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Total Masuk</span>
+                <strong>Rp ${formatNumber(totalMasuk)}</strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Sisa Bayar</span>
+                <strong>Rp ${formatNumber(sisaBayar)}</strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Fee Final</span>
+                <strong>${feeFinalText}</strong>
+              </div>
+            </div>
+
+            <div class="trx-list-r8-foot-ths">
+              <div>
+                <span>Agency</span>
+                <strong>${escapeHtml(row.namaAgency || '-')}</strong>
+              </div>
+
+              <div>
+                <span>Marketing</span>
+                <strong>${escapeHtml(row.namaMarketing || '-')}</strong>
+              </div>
+
+              <div>
+                <span>Validasi</span>
+                <strong>${escapeHtml(validasiFinance)}</strong>
+              </div>
+            </div>
+
+            <button type="button" class="trx-list-r8-btn-ths" onclick="openTransactionDetail('${escapeJs(row.idTransaksi)}')">
+              Lihat Detail Transaksi
+            </button>
+          </div>
+        `;
+      });
+
+      // rows.forEach(row => {
+      //   html += `
+      //     <div class="detail-card">
+      //       <div class="detail-card-top">
+      //         <div>
+      //           <div class="detail-title">${escapeHtml(row.namaBuyer)}</div>
+      //           <div class="detail-sub">
+      //             ${escapeHtml(row.idTransaksi)} · ${escapeHtml(row.blokNoKavling)} · ${escapeHtml(row.idKavling)}
+      //           </div>
+      //         </div>
+
+      //         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      //           ${statusBadge(row.paymentStatus)}
+      //           <button class="small-button" onclick="openTransactionDetail('${escapeJs(row.idTransaksi)}')">
+      //             Detail
+      //           </button>
+      //         </div>
+      //       </div>
+
+      //       <div class="detail-grid">
+      //         <div class="detail-item">
+      //           <div class="detail-label">No HP</div>
+      //           <div class="detail-value">${escapeHtml(row.noHpBuyer)}</div>
+      //         </div>
+
+      //         <div class="detail-item">
+      //           <div class="detail-label">Type / Luas</div>
+      //           <div class="detail-value">${escapeHtml(row.type)} · ${formatNumber(row.luas)} m²</div>
+      //         </div>
+
+      //         <div class="detail-item">
+      //           <div class="detail-label">Nominal Bayar</div>
+      //           <div class="detail-value">Rp ${formatNumber(row.nominalBayar)}</div>
+      //         </div>
+
+      //         <div class="detail-item">
+      //           <div class="detail-label">Sisa Bayar</div>
+      //           <div class="detail-value">Rp ${formatNumber(row.sisaBayar)}</div>
+      //         </div>
+
+      //         <div class="detail-item">
+      //           <div class="detail-label">Metode</div>
+      //           <div class="detail-value">${escapeHtml(row.metodeBayar)}</div>
+      //         </div>
+
+      //         <div class="detail-item">
+      //           <div class="detail-label">Tanggal</div>
+      //           <div class="detail-value">${escapeHtml(row.tanggalBayar)}</div>
+      //         </div>
+
+      //         <div class="detail-item">
+      //           <div class="detail-label">Agency</div>
+      //           <div class="detail-value">${escapeHtml(row.namaAgency || '-')}</div>
+      //         </div>
+
+      //         <div class="detail-item">
+      //           <div class="detail-label">Marketing</div>
+      //           <div class="detail-value">${escapeHtml(row.namaMarketing || '-')}</div>
+      //         </div>
+      //       </div>
+      //     </div>
+      //   `;
+      // });
+
+      container.innerHTML = html;
+    }
+// END RENDER TRANSACTION - LIST
+
+// OPEN TRANSACTION - DETAIL
+    function openTransactionDetail(idTransaksi) {
+      const panel = document.getElementById('transactionDetailPanel');
+      const content = document.getElementById('transactionDetailContent');
+      const subtitle = document.getElementById('detailSubTitle');
+
+      if (!panel || !content) return;
+
+      panel.classList.remove('hidden');
+      content.innerHTML = '<div class="loading">Memuat detail transaksi...</div>';
+
+      if (subtitle) {
+        subtitle.innerText = idTransaksi;
+      }
+
+      API.getTransactionDetail(idTransaksi)
+        .then(function(result) {
+          renderTransactionDetail(result);
+          panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        })
+        .catch(function(error) {
+          content.innerHTML =
+            '<div class="empty">Gagal memuat detail: ' +
+            escapeHtml(error.message) +
+            '</div>';
+        });
+    }
+// END OPEN TRANSACTION - DETAIL
+
+// =========================================================
+// R8B-2 - DETAIL TRANSAKSI PRICE/FEE FALLBACK
+// Taruh di JS_Detail.html sebelum function render/show detail transaksi
+// =========================================================
+function getDetailTransaksiPriceSnapshotTHS(trx) {
+  trx = trx || {};
+
+  const hargaKesepakatan = Number(
+    trx.hargaKesepakatan ||
+    trx.hargaDeal ||
+    trx.hargaDealAktif ||
+    0
+  );
+
+  const hargaDealAktif = Number(
+    trx.hargaDealAktif ||
+    trx.hargaKesepakatan ||
+    trx.hargaDeal ||
+    0
+  );
+
+  const pricelistAdjusted = Number(
+    trx.hargaPricelistAdjusted ||
+    trx.hargaPricelist ||
+    trx.pricelist ||
+    0
+  );
+
+  const pricelistOriginal = Number(
+    trx.hargaPricelistOriginal ||
+    trx.hargaPricelist ||
+    trx.pricelist ||
+    pricelistAdjusted ||
+    0
+  );
+
+  const minimal = Number(
+    trx.minimalMasukNuansa ||
+    trx.minimalNuansa ||
+    Math.round(pricelistAdjusted * 0.8) ||
+    0
+  );
+
+  const feeMaks = Number(
+    trx.feeAgencyMaks ||
+    trx.feeMaksAgency ||
+    Math.round(pricelistAdjusted * 0.2) ||
+    0
+  );
+
+  const statusHargaDeal = String(
+    trx.statusHargaDeal ||
+    trx.statusDeal ||
+    'Belum Final'
+  );
+
+  const isFinal = /final|revisi|locked/i.test(statusHargaDeal);
+
+  let feeFinal = Number(
+    trx.feeAgencyFinal ||
+    trx.feeFinal ||
+    0
+  );
+
+  if (!feeFinal && isFinal && hargaDealAktif > 0 && minimal > 0) {
+    feeFinal = Math.max(hargaDealAktif - minimal, 0);
+  }
+
+  let diskonAgency = Number(
+    trx.diskonAgency ||
+    0
+  );
+
+  if (!diskonAgency && feeMaks > 0 && feeFinal > 0) {
+    diskonAgency = Math.max(feeMaks - feeFinal, 0);
+  }
+
+  const spareDiskonNominal = Number(
+    trx.spareDiskonNominal ||
+    trx.spareDiskon ||
+    0
+  );
+
+  return {
+    hargaKesepakatan,
+    hargaDealAktif,
+    pricelistOriginal,
+    pricelistAdjusted,
+    minimal,
+    feeMaks,
+    feeFinal,
+    diskonAgency,
+    spareDiskonAktif: trx.spareDiskonAktif || 'TIDAK',
+    spareDiskonNominal,
+    catatanSpareDiskon: trx.catatanSpareDiskon || '',
+    statusHargaDeal,
+    tanggalFinalDeal: trx.tanggalFinalDeal || '',
+    approvedHargaBy: trx.approvedHargaBy || '',
+    alasanDiskon: trx.alasanDiskon || ''
+  };
+}
+
+// =========================================================
+// R8B-3 - DETAIL TRANSAKSI LOG TIMELINE PREMIUM
+// =========================================================
+function getTransactionLogToneR8THS(jenisAksi, statusBaru) {
+  const action = String(jenisAksi || '').toLowerCase();
+  const next = String(statusBaru || '').toLowerCase();
+
+  if (action.includes('validasi') || next.includes('approved')) {
+    return 'green';
+  }
+
+  if (action.includes('revisi') || action.includes('harga')) {
+    return 'blue';
+  }
+
+  if (action.includes('tambah') || action.includes('pembayaran')) {
+    return 'amber';
+  }
+
+  if (action.includes('mutasi')) {
+    return 'purple';
+  }
+
+  if (action.includes('refund') || action.includes('void') || action.includes('batal')) {
+    return 'red';
+  }
+
+  return 'gray';
+}
+
+function getTransactionLogLabelR8THS(jenisAksi) {
+  const action = String(jenisAksi || '').trim();
+
+  const map = {
+    INPUT_TRANSAKSI: 'Input Transaksi',
+    TAMBAH_PEMBAYARAN: 'Tambah Pembayaran',
+    VALIDASI_FINANCE: 'Validasi Finance',
+    BATCH_VALIDASI_FINANCE: 'Batch Validasi Finance',
+    REVISI_HARGA_DEAL: 'Revisi Harga Deal',
+    MUTASI_MASUK: 'Mutasi Masuk',
+    MUTASI_KELUAR: 'Mutasi Keluar',
+    REFUND_TOTAL: 'Refund Total',
+    REFUND_SEBAGIAN: 'Refund Sebagian',
+    VOID_TRANSAKSI: 'Void Transaksi'
+  };
+
+  return map[action] || action || 'Log Aktivitas';
+}
+
+function renderTransactionLogTimelineR8THS(logs) {
+  logs = logs || [];
+
+  let html = `
+    <div class="trx-log-r8-wrap-ths">
+      <div class="trx-log-r8-head-ths">
+        <div>
+          <div class="trx-log-r8-kicker-ths">Audit Trail</div>
+          <div class="trx-log-r8-title-ths">Riwayat Log Kavling</div>
+        </div>
+        <div class="trx-log-r8-count-ths">${logs.length} Log</div>
+      </div>
+  `;
+
+  if (!logs.length) {
+    html += `
+      <div class="trx-log-r8-empty-ths">
+        Belum ada log untuk kavling ini.
+      </div>
+    </div>
+    `;
+    return html;
+  }
+
+  html += `<div class="trx-log-r8-list-ths">`;
+
+  logs.forEach(function(log, index) {
+    const tone = getTransactionLogToneR8THS(log.jenisAksi, log.statusBaru);
+    const label = getTransactionLogLabelR8THS(log.jenisAksi);
+
+    html += `
+      <div class="trx-log-r8-item-ths trx-log-r8-${tone}-ths">
+        <div class="trx-log-r8-line-ths"></div>
+
+        <div class="trx-log-r8-dot-ths">
+          ${index + 1}
+        </div>
+
+        <div class="trx-log-r8-card-ths">
+          <div class="trx-log-r8-card-top-ths">
+            <div>
+              <div class="trx-log-r8-action-ths">${escapeHtml(label)}</div>
+              <div class="trx-log-r8-status-ths">
+                ${escapeHtml(log.statusLama || '-')} → ${escapeHtml(log.statusBaru || '-')}
+              </div>
+            </div>
+
+            <span class="trx-log-r8-badge-ths">
+              ${escapeHtml(log.paymentStatus || log.statusBaru || '-')}
+            </span>
+          </div>
+
+          <div class="trx-log-r8-meta-ths">
+            <span>${escapeHtml(log.timestamp || '-')}</span>
+            <span>${escapeHtml(log.idTransaksi || '-')}</span>
+            <span>${escapeHtml(log.createdBy || '-')}</span>
+          </div>
+
+          <div class="trx-log-r8-grid-ths">
+            <div>
+              <span>Buyer</span>
+              <strong>${escapeHtml(log.namaBuyer || '-')}</strong>
+            </div>
+
+            <div>
+              <span>Nominal</span>
+              <strong>Rp ${formatNumber(log.nominal || 0)}</strong>
+            </div>
+          </div>
+
+          ${
+            log.catatan
+              ? `
+                <div class="trx-log-r8-note-ths">
+                  ${escapeHtml(log.catatan || '-')}
+                </div>
+              `
+              : ''
+          }
+        </div>
+      </div>
+    `;
+  });
+
+  html += `
+      </div>
+    </div>
+  `;
+
+  return html;
+}
+
+// R8B-1 - RENDER TRANSACTION DETAIL UPGRADE
+function renderTransactionDetail(result) {
+  const trx = result.transaksi || {};
+  const logs = result.logs || [];
+
+  const price = getDetailTransaksiPriceSnapshotTHS(trx);
+
+  const hargaKesepakatan = Number(trx.hargaKesepakatan || 0);
+  const nominalBayar = Number(trx.nominalBayar || 0);
+  const sisaBayar = Number(trx.sisaBayar || 0);
+
+  const totalMasuk = hargaKesepakatan > 0
+    ? Math.max(hargaKesepakatan - sisaBayar, nominalBayar)
+    : nominalBayar;
+
+  const progress = hargaKesepakatan > 0
+    ? Math.min(Math.round((totalMasuk / hargaKesepakatan) * 100), 100)
+    : 0;
+
+  // const hargaDealAktif = Number(trx.hargaDealAktif || trx.hargaKesepakatan || 0);
+  // const statusHargaDeal = trx.statusHargaDeal || trx.statusDeal || 'Belum Final';
+
+  // const pricelistAdjusted = Number(
+  //   trx.hargaPricelistAdjusted ||
+  //   trx.hargaPricelist ||
+  //   trx.hargaPricelistOriginal ||
+  //   0
+  // );
+
+  // const minimalNuansa = Number(
+  //   trx.minimalMasukNuansa ||
+  //   (pricelistAdjusted ? pricelistAdjusted * 0.8 : 0)
+  // );
+
+  // const feeMaks = Number(
+  //   trx.feeAgencyMaks ||
+  //   (pricelistAdjusted ? pricelistAdjusted * 0.2 : 0)
+  // );
+
+  // const feeFinal = Number(trx.feeAgencyFinal || 0);
+  // const diskonAgency = Number(trx.diskonAgency || 0);
+  // const spareDiskon = Number(trx.spareDiskonNominal || trx.spareDiskon || 0);
+
+const hargaDealAktif = price.hargaDealAktif;
+const statusHargaDeal = price.statusHargaDeal;
+
+const pricelistAdjusted = price.pricelistAdjusted;
+const minimalNuansa = price.minimal;
+const feeMaks = price.feeMaks;
+const feeFinal = price.feeFinal;
+const diskonAgency = price.diskonAgency;
+const spareDiskon = price.spareDiskonNominal;
+
+  const statusBayar = trx.paymentStatus || '-';
+  const statusTransaksi = trx.statusTransaksi || '-';
+  const validasiFinance = trx.validasiFinance || 'Pending';
+
+  const progressWidth = Math.max(Math.min(progress, 100), 0);
+
+  let feeFinalText = feeFinal > 0
+    ? 'Rp ' + formatNumber(feeFinal)
+    : 'Belum resmi';
+
+  let html = `
+    <div class="trx-r8-hero-ths">
+      <div class="trx-r8-top-ths">
+        <div>
+          <div class="trx-r8-kicker-ths">Detail Transaksi</div>
+          <div class="trx-r8-title-ths">${escapeHtml(trx.blokNoKavling || '-')}</div>
+          <div class="trx-r8-subtitle-ths">
+            ${escapeHtml(trx.idKavling || '-')} · ${escapeHtml(trx.namaBuyer || '-')}
+          </div>
+        </div>
+
+        <div class="trx-r8-badge-wrap-ths">
+          <span class="trx-r8-pill-ths trx-r8-pill-main-ths">${escapeHtml(statusBayar)}</span>
+          <span class="trx-r8-pill-ths">${escapeHtml(statusHargaDeal)}</span>
+        </div>
+      </div>
+
+      <div class="trx-r8-progress-card-ths">
+        <div class="trx-r8-progress-head-ths">
+          <span>Progress pembayaran</span>
+          <strong>${progressWidth}%</strong>
+        </div>
+        <div class="trx-r8-bar-ths">
+          <div style="width:${progressWidth}%"></div>
+        </div>
+        <div class="trx-r8-progress-note-ths">
+          Total masuk Rp ${formatNumber(totalMasuk)} dari harga deal Rp ${formatNumber(hargaKesepakatan)}
+        </div>
+      </div>
+
+      <div class="trx-r8-grid-ths">
+        <div class="trx-r8-mini-ths">
+          <span>Harga Deal Aktif</span>
+          <strong>${hargaDealAktif ? 'Rp ' + formatNumber(hargaDealAktif) : 'Belum final'}</strong>
+        </div>
+
+        <div class="trx-r8-mini-ths">
+          <span>Total Masuk</span>
+          <strong>Rp ${formatNumber(totalMasuk)}</strong>
+        </div>
+
+        <div class="trx-r8-mini-ths">
+          <span>Sisa Bayar</span>
+          <strong>Rp ${formatNumber(sisaBayar)}</strong>
+        </div>
+
+        <div class="trx-r8-mini-ths">
+          <span>Validasi Finance</span>
+          <strong>${escapeHtml(validasiFinance)}</strong>
+        </div>
+      </div>
+
+      <div class="trx-r8-status-line-ths">
+        <span>Status transaksi</span>
+        <strong>${escapeHtml(statusTransaksi)}</strong>
+      </div>
+    </div>
+
+    <div class="trx-r8-section-ths">
+      <div class="trx-r8-section-title-ths">Ringkasan Harga Deal & Fee</div>
+
+      <div class="trx-r8-light-grid-ths">
+        <div class="trx-r8-light-item-ths">
+          <span>Pricelist / Adjusted</span>
+          <strong>Rp ${formatNumber(pricelistAdjusted)}</strong>
+        </div>
+
+        <div class="trx-r8-light-item-ths">
+          <span>Minimal Nuansa 80%</span>
+          <strong>Rp ${formatNumber(minimalNuansa)}</strong>
+        </div>
+
+        <div class="trx-r8-light-item-ths">
+          <span>Fee Maks Agency</span>
+          <strong>Rp ${formatNumber(feeMaks)}</strong>
+        </div>
+
+        <div class="trx-r8-light-item-ths">
+          <span>Fee Agency Final</span>
+          <strong>${feeFinalText}</strong>
+        </div>
+
+        <div class="trx-r8-light-item-ths">
+          <span>Diskon Agency</span>
+          <strong>Rp ${formatNumber(diskonAgency)}</strong>
+        </div>
+
+        <div class="trx-r8-light-item-ths">
+          <span>Spare Diskon</span>
+          <strong>Rp ${formatNumber(spareDiskon)}</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="trx-r8-section-ths">
+      <div class="trx-r8-section-title-ths">Data Transaksi</div>
+
+      <div class="detail-grid">
+        <div class="detail-item">
+          <div class="detail-label">ID Transaksi</div>
+          <div class="detail-value">${escapeHtml(trx.idTransaksi || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Buyer</div>
+          <div class="detail-value">${escapeHtml(trx.namaBuyer || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">No HP</div>
+          <div class="detail-value">${escapeHtml(trx.noHpBuyer || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Alamat</div>
+          <div class="detail-value">${escapeHtml(trx.alamatBuyer || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Sumber Buyer</div>
+          <div class="detail-value">${escapeHtml(trx.sumberBuyer || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Agency</div>
+          <div class="detail-value">${escapeHtml(trx.namaAgency || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Marketing</div>
+          <div class="detail-value">${escapeHtml(trx.namaMarketing || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Metode Bayar</div>
+          <div class="detail-value">${escapeHtml(trx.metodeBayar || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Rekening Tujuan</div>
+          <div class="detail-value">${escapeHtml(trx.namaRekening || trx.namaBank || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Tanggal Bayar</div>
+          <div class="detail-value">${escapeHtml(trx.tanggalBayar || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Nominal Bayar Row Ini</div>
+          <div class="detail-value">Rp ${formatNumber(nominalBayar)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Catatan</div>
+          <div class="detail-value">${escapeHtml(trx.catatan || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Dibuat Oleh</div>
+          <div class="detail-value">${escapeHtml(trx.createdBy || '-')}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Created At</div>
+          <div class="detail-value">${escapeHtml(trx.createdAt || '-')}</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  html += renderTransactionLogTimelineR8THS(logs);
+
+  // html += `
+  //   <div class="log-list">
+  //     <div class="section-title">Riwayat Log Kavling</div>
+  // `;
+
+  // if (!logs.length) {
+  //   html += `<div class="empty">Belum ada log untuk kavling ini.</div>`;
+  // } else {
+  //   logs.forEach(log => {
+  //     html += `
+  //       <div class="log-item">
+  //         <div class="log-title">
+  //           ${escapeHtml(log.jenisAksi)} · ${escapeHtml(log.statusLama)} → ${escapeHtml(log.statusBaru)}
+  //         </div>
+  //         <div class="log-meta">
+  //           ${escapeHtml(log.timestamp)} · ${escapeHtml(log.idTransaksi)} · ${escapeHtml(log.createdBy)}
+  //         </div>
+  //         <div class="muted" style="margin-top:6px;">
+  //           Buyer: ${escapeHtml(log.namaBuyer || '-')} · Nominal: Rp ${formatNumber(log.nominal)}
+  //         </div>
+  //         <div class="muted">
+  //           Catatan: ${escapeHtml(log.catatan || '-')}
+  //         </div>
+  //       </div>
+  //     `;
+  //   });
+  // }
+
+  // html += `</div>`;
+
+  document.getElementById('transactionDetailContent').innerHTML = html;
+}
+// END RENDER TRANSACTION - DETAIL
+
+// RENDER TRANSACTION - DETAIL
+    // function renderTransactionDetail(result) {
+    //   const trx = result.transaksi;
+    //   const logs = result.logs || [];
+
+    //   let html = `
+    //     <div class="detail-grid">
+    //       <div class="detail-item">
+    //         <div class="detail-label">ID Transaksi</div>
+    //         <div class="detail-value">${escapeHtml(trx.idTransaksi)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Kavling</div>
+    //         <div class="detail-value">${escapeHtml(trx.blokNoKavling)} · ${escapeHtml(trx.idKavling)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Buyer</div>
+    //         <div class="detail-value">${escapeHtml(trx.namaBuyer)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">No HP</div>
+    //         <div class="detail-value">${escapeHtml(trx.noHpBuyer)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Alamat</div>
+    //         <div class="detail-value">${escapeHtml(trx.alamatBuyer || '-')}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Sumber Buyer</div>
+    //         <div class="detail-value">${escapeHtml(trx.sumberBuyer || '-')}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Agency</div>
+    //         <div class="detail-value">${escapeHtml(trx.namaAgency || '-')}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Marketing</div>
+    //         <div class="detail-value">${escapeHtml(trx.namaMarketing || '-')}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Status Bayar</div>
+    //         <div class="detail-value">${escapeHtml(trx.paymentStatus)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Metode Bayar</div>
+    //         <div class="detail-value">${escapeHtml(trx.metodeBayar)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Tanggal Bayar</div>
+    //         <div class="detail-value">${escapeHtml(trx.tanggalBayar)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Status Transaksi</div>
+    //         <div class="detail-value">${escapeHtml(trx.statusTransaksi)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Harga Kesepakatan</div>
+    //         <div class="detail-value">Rp ${formatNumber(trx.hargaKesepakatan)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Nominal Bayar</div>
+    //         <div class="detail-value">Rp ${formatNumber(trx.nominalBayar)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Sisa Bayar</div>
+    //         <div class="detail-value">Rp ${formatNumber(trx.sisaBayar)}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Dibuat Oleh</div>
+    //         <div class="detail-value">${escapeHtml(trx.createdBy || '-')}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Created At</div>
+    //         <div class="detail-value">${escapeHtml(trx.createdAt || '-')}</div>
+    //       </div>
+
+    //       <div class="detail-item">
+    //         <div class="detail-label">Catatan</div>
+    //         <div class="detail-value">${escapeHtml(trx.catatan || '-')}</div>
+    //       </div>
+    //     </div>
+    //   `;
+
+    //   html += `
+    //     <div class="log-list">
+    //       <div class="section-title">Riwayat Log Kavling</div>
+    //   `;
+
+    //   if (!logs.length) {
+    //     html += `<div class="empty">Belum ada log untuk kavling ini.</div>`;
+    //   } else {
+    //     logs.forEach(log => {
+    //       html += `
+    //         <div class="log-item">
+    //           <div class="log-title">
+    //             ${escapeHtml(log.jenisAksi)} · ${escapeHtml(log.statusLama)} → ${escapeHtml(log.statusBaru)}
+    //           </div>
+    //           <div class="log-meta">
+    //             ${escapeHtml(log.timestamp)} · ${escapeHtml(log.idTransaksi)} · ${escapeHtml(log.createdBy)}
+    //           </div>
+    //           <div class="muted" style="margin-top:6px;">
+    //             Buyer: ${escapeHtml(log.namaBuyer || '-')} · Nominal: Rp ${formatNumber(log.nominal)}
+    //           </div>
+    //           <div class="muted">
+    //             Catatan: ${escapeHtml(log.catatan || '-')}
+    //           </div>
+    //         </div>
+    //       `;
+    //     });
+    //   }
+
+    //   html += `</div>`;
+
+    //   document.getElementById('transactionDetailContent').innerHTML = html;
+    // }
+// END RENDER TRANSACTION - DETAIL
+
+// CLOSE TRANSACTION - DETAIL
+    function closeTransactionDetail() {
+      document.getElementById('transactionDetailPanel').classList.add('hidden');
+    }
+// END CLOSE TRANSACTION - DETAIL
+
+// LOAD DETAIL KAVLING - OPTION
+    function loadKavlingDetailOptions() {
+      const select = document.getElementById('kavlingDetailSelect');
+
+      if (select) {
+        select.innerHTML = '<option value="">Memuat kavling...</option>';
+      }
+
+      API.getKavlingDetailOptions()
+        .then(function(data) {
+          kavlingDetailOptions = data || [];
+          renderKavlingDetailOptions();
+        })
+        .catch(function(error) {
+          showKavlingDetailAlert('error', 'Gagal memuat pilihan kavling: ' + error.message);
+        });
+    }
+// END LOAD DETAIL KAVLING - OPTION
+
+// RENDER DETAIL KAVLING - OPTIONS
+    function renderKavlingDetailOptions() {
+      const select = document.getElementById('kavlingDetailSelect');
+      const search = document.getElementById('kavlingDetailSearchInput')?.value.toLowerCase().trim() || '';
+
+      if (!select) return;
+
+      let rows = kavlingDetailOptions || [];
+
+      rows = rows.filter(row => {
+        const combined = row.rawSearchText || Object.values(row)
+          .map(value => String(value || ''))
+          .join(' ')
+          .toLowerCase();
+
+        return !search || combined.includes(search);
+      });
+
+      select.innerHTML = '<option value="">Pilih kavling</option>';
+
+      if (!rows.length) {
+        select.innerHTML = '<option value="">Tidak ada kavling yang cocok</option>';
+        return;
+      }
+
+      rows.forEach(row => {
+        const buyerText = row.buyerAktif ? ' | ' + row.buyerAktif : '';
+        const label = `${row.blokNoKavling} | ${row.idKavling} | ${row.type} | ${row.statusKavling}${buyerText}`;
+        select.innerHTML += `<option value="${escapeHtml(row.idKavling)}">${escapeHtml(label)}</option>`;
+      });
+    }
+// END RENDER DETAIL KAVLING - OPTIONS
+
+// LOAD DETAIL KAVLING
+    function loadKavlingDetail() {
+      const idKavling = getValue('kavlingDetailSelect');
+
+      if (!idKavling) {
+        document.getElementById('kavlingDetailPanel').classList.add('hidden');
+        return;
+      }
+
+      const panel = document.getElementById('kavlingDetailPanel');
+      const content = document.getElementById('kavlingDetailContent');
+
+      panel.classList.remove('hidden');
+      content.innerHTML = '<div class="loading">Memuat detail kavling...</div>';
+
+      API.getKavlingDetail(idKavling)
+        .then(function(result) {
+          renderKavlingDetail(result);
+          panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        })
+        .catch(function(error) {
+          content.innerHTML =
+            '<div class="empty">Gagal memuat detail kavling: ' +
+            escapeHtml(error.message) +
+            '</div>';
+        });
+    }
+// END LOAD DETAIL KAVLING
+
+// RENDER DETAIL KAVLING
+    function renderKavlingDetail(result) {
+      const kav = result.kavling;
+      const buyer = result.buyerAktif;
+      const summary = result.summary;
+      const transactions = result.transactions || [];
+      const logs = result.logs || [];
+
+      document.getElementById('kavlingDetailTitle').innerText =
+        `${kav.blokNoKavling || kav.idKavling}`;
+
+      document.getElementById('kavlingDetailSubtitle').innerText =
+        `${kav.idKavling} · ${kav.type} · ${formatNumber(kav.luas)} m²`;
+
+      document.getElementById('kavlingDetailStatusBadge').innerHTML =
+        statusBadge(summary.statusOtomatis || kav.statusKavling);
+
+      const progressPercent = Math.min(Math.round((summary.progressPersen || 0) * 100), 100);
+
+      let html = `
+        <div class="kavling-summary-grid">
+          <div class="kavling-summary-card">
+            <div class="kavling-summary-label">Harga Deal Aktif</div>
+            <div class="kavling-summary-value">Rp ${formatNumber(summary.hargaKesepakatan)}</div>
+          </div>
+
+          <div class="kavling-summary-card">
+            <div class="kavling-summary-label">Total Masuk</div>
+            <div class="kavling-summary-value">Rp ${formatNumber(summary.totalBayar)}</div>
+          </div>
+
+          <div class="kavling-summary-card">
+            <div class="kavling-summary-label">Sisa Bayar</div>
+            <div class="kavling-summary-value">Rp ${formatNumber(summary.sisaBayar)}</div>
+          </div>
+
+          <div class="kavling-summary-card">
+            <div class="kavling-summary-label">Progress</div>
+            <div class="kavling-summary-value">${progressPercent}%</div>
+          </div>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-bar" style="width:${progressPercent}%"></div>
+        </div>
+      `;
+
+      // STAGE 2A - Container Card Harga Deal
+      // Isi card akan dimuat async dari JS_HargaDeal.html
+      // Kenapa async? Supaya Detail Kavling tetap cepat muncul walau data harga deal diproses terpisah.
+      html += `
+        <div id="kavlingHargaDealCardTHS" style="margin-top:18px;">
+          <div class="loading">Menyiapkan card harga deal...</div>
+        </div>
+      `;
+
+      html += `
+        <div class="detail-card" style="margin-top:18px;">
+          <div class="detail-title">Data Kavling & Buyer Aktif</div>
+
+          <div class="detail-grid" style="margin-top:12px;">
+            <div class="detail-item">
+              <div class="detail-label">Blok / No</div>
+              <div class="detail-value">${escapeHtml(kav.blokNoKavling || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Status Kavling</div>
+              <div class="detail-value">${escapeHtml(kav.statusKavling || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">View</div>
+              <div class="detail-value">${escapeHtml(kav.view || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Akses</div>
+              <div class="detail-value">${escapeHtml(kav.akses || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Nama Buyer</div>
+              <div class="detail-value">${escapeHtml(buyer ? buyer.namaBuyer : '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">No HP</div>
+              <div class="detail-value">${escapeHtml(buyer ? buyer.noHpBuyer : '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Agency</div>
+              <div class="detail-value">${escapeHtml(buyer ? buyer.namaAgency || '-' : '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Marketing</div>
+              <div class="detail-value">${escapeHtml(buyer ? buyer.namaMarketing || '-' : '-')}</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      html += `
+        <div class="detail-card">
+          <div class="detail-title">Timeline Pembayaran</div>
+      `;
+
+      if (!transactions.length) {
+        html += `<div class="empty">Belum ada pembayaran untuk kavling ini.</div>`;
+      } else {
+        html += `<div class="timeline">`;
+
+        let runningTotal = 0;
+
+        transactions.forEach((trx, index) => {
+          runningTotal += Number(trx.nominalBayar || 0);
+
+          const trxProgress = summary.hargaKesepakatan > 0
+            ? Math.min(Math.round((runningTotal / summary.hargaKesepakatan) * 100), 100)
+            : 0;
+
+          html += `
+            <div class="timeline-item">
+              <div class="timeline-dot"></div>
+
+              <div class="timeline-card">
+                <div class="timeline-title">
+                  ${escapeHtml(trx.paymentStatus)} · Pembayaran ${index + 1}
+                </div>
+
+                <div class="timeline-meta">
+                  ${escapeHtml(trx.tanggalBayar || trx.createdAt || '-')} · ${escapeHtml(trx.metodeBayar || '-')}
+                </div>
+
+                <div class="timeline-money">
+                  Rp ${formatNumber(trx.nominalBayar)}
+                </div>
+
+                <div class="timeline-note">
+                  Total masuk setelah pembayaran ini: <strong>Rp ${formatNumber(runningTotal)}</strong>
+                  · Progress: <strong>${trxProgress}%</strong>
+                  · Sisa: <strong>Rp ${formatNumber(Math.max(summary.hargaKesepakatan - runningTotal, 0))}</strong>
+                </div>
+
+                <div class="timeline-note">
+                  ID: ${escapeHtml(trx.idTransaksi)} · Status data: ${escapeHtml(trx.statusTransaksi)}
+                </div>
+
+                <div class="timeline-note">
+                  Catatan: ${escapeHtml(trx.catatan || '-')}
+                </div>
+              </div>
+            </div>
+          `;
+        });
+
+        html += `</div>`;
+      }
+
+      html += `</div>`;
+
+      html += `
+        <div class="detail-card">
+          <div class="detail-title">Log History Kavling</div>
+      `;
+
+      if (!logs.length) {
+        html += `<div class="empty">Belum ada log history.</div>`;
+      } else {
+        logs.forEach(log => {
+          html += `
+            <div class="log-item">
+              <div class="log-title">
+                ${escapeHtml(log.jenisAksi)} · ${escapeHtml(log.statusLama)} → ${escapeHtml(log.statusBaru)}
+              </div>
+              <div class="log-meta">
+                ${escapeHtml(log.timestamp)} · ${escapeHtml(log.idTransaksi)} · ${escapeHtml(log.createdBy)}
+              </div>
+              <div class="muted" style="margin-top:6px;">
+                Buyer: ${escapeHtml(log.namaBuyer || '-')} · Nominal: Rp ${formatNumber(log.nominal)}
+              </div>
+              <div class="muted">
+                Catatan: ${escapeHtml(log.catatan || '-')}
+              </div>
+            </div>
+          `;
+        });
+      }
+
+      html += `</div>`;
+
+      document.getElementById('kavlingDetailContent').innerHTML = html;
+
+      // STAGE 2A - Load Card Harga Deal setelah HTML utama selesai dirender.
+      // Menggunakan kav.idKavling agar card membaca data harga deal berdasarkan kavling aktif.
+      if (typeof loadHargaDealDetailCardTHS === 'function') {
+        loadHargaDealDetailCardTHS(kav.idKavling);
+      }
+    }
+// END RENDER DETAIL KAVLING
+
+// SHOW DETAIL KAVLING - ALERT
+    function showKavlingDetailAlert(type, message) {
+      const alert = document.getElementById('kavlingDetailAlert');
+      if (!alert) return;
+
+      alert.className = 'alert ' + (type === 'success' ? 'alert-success' : 'alert-error');
+      alert.innerText = message;
+      alert.classList.remove('hidden');
+
+      setTimeout(function() {
+        alert.classList.add('hidden');
+      }, 8000);
+    }
+// END SHOW DETAIL KAVLING - ALERT
+
+// LOAD DETAIL BUYER - OPTIONS
+    function loadBuyerDetailOptions() {
+      const select = document.getElementById('buyerDetailSelect');
+
+      if (select) {
+        select.innerHTML = '<option value="">Memuat buyer...</option>';
+      }
+
+      API.getBuyerDetailOptions()
+        .then(function(data) {
+          buyerDetailOptions = data || [];
+          renderBuyerDetailOptions();
+        })
+        .catch(function(error) {
+          showBuyerDetailAlert('error', 'Gagal memuat pilihan buyer: ' + error.message);
+        });
+    }
+// END LOAD DETAIL BUYER - OPTIONS
+
+// RENDER DETAIL BUYER - OPTIONS
+    function renderBuyerDetailOptions() {
+      const select = document.getElementById('buyerDetailSelect');
+      const search = document.getElementById('buyerDetailSearchInput')?.value.toLowerCase().trim() || '';
+
+      if (!select) return;
+
+      let rows = buyerDetailOptions || [];
+
+      rows = rows.filter(row => {
+        const combined = row.rawSearchText || Object.values(row)
+          .map(value => String(value || ''))
+          .join(' ')
+          .toLowerCase();
+
+        return !search || combined.includes(search);
+      });
+
+      select.innerHTML = '<option value="">Pilih buyer</option>';
+
+      if (!rows.length) {
+        select.innerHTML = '<option value="">Tidak ada buyer yang cocok</option>';
+        return;
+      }
+
+      rows.forEach(row => {
+        // const label = `${row.namaBuyer} | ${row.nikBuyer} | ${row.noHpBuyer || '-'} | ${row.namaAgency || '-'}`;
+        const label = `${row.namaBuyer} | ${row.nikBuyer} | HP: ${row.noHpBuyer || '-'} | Agency: ${row.namaAgency || '-'} | ${row.totalKavling || 0} kavling`;
+        select.innerHTML += `<option value="${escapeHtml(row.idBuyer)}">${escapeHtml(label)}</option>`;
+      });
+    }
+// END RENDER DETAIL BUYER - OPTIONS
+
+// LOAD BUYER DETAIL
+    function loadBuyerDetail() {
+      const idBuyer = getValue('buyerDetailSelect');
+
+      if (!idBuyer) {
+        const panel = document.getElementById('buyerDetailPanel');
+        if (panel) {
+          panel.classList.add('hidden');
+        }
+        return;
+      }
+
+      const panel = document.getElementById('buyerDetailPanel');
+      const content = document.getElementById('buyerDetailContent');
+
+      if (!panel || !content) return;
+
+      panel.classList.remove('hidden');
+      content.innerHTML = '<div class="loading">Memuat detail buyer...</div>';
+
+      API.getBuyerDetail(idBuyer)
+        .then(function(result) {
+          renderBuyerDetail(result);
+          panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        })
+        .catch(function(error) {
+          content.innerHTML =
+            '<div class="empty">Gagal memuat detail buyer: ' +
+            escapeHtml(error.message) +
+            '</div>';
+        });
+    }
+// END LOAD BUYER DETAIL
+
+// =========================================================
+// R8A-1 - DETAIL BUYER PREMIUM HELPERS
+// Upgrade visual Detail Buyer tanpa ubah backend
+// =========================================================
+
+function getBuyerDealStatusTextTHS(row) {
+  const raw =
+    row.statusHargaDeal ||
+    row.statusDeal ||
+    row.hargaDealStatus ||
+    row.statusHarga ||
+    '';
+
+  if (raw) return String(raw);
+
+  const hargaDeal =
+    Number(row.hargaDealAktif || row.hargaKesepakatan || row.hargaDeal || 0);
+
+  const paymentStatus = String(row.statusOtomatis || row.paymentStatus || '').toLowerCase();
+
+  if (paymentStatus === 'bf' && !hargaDeal) return 'Belum Final';
+  if (paymentStatus === 'bf') return 'Belum Final';
+
+  return hargaDeal > 0 ? 'Final SPK' : 'Belum Final';
+}
+
+function isBuyerDealFinalTHS(row) {
+  const status = getBuyerDealStatusTextTHS(row).toLowerCase();
+  return ['final spk', 'revisi deal', 'locked'].includes(status);
+}
+
+function getBuyerSafeStatusTHS(row) {
+  const hargaDeal =
+    Number(row.hargaDealAktif || row.hargaKesepakatan || row.hargaDeal || 0);
+
+  const minimal =
+    Number(row.minimalMasukNuansa || row.minimalNuansa || row.minimal || 0);
+
+  if (!hargaDeal || !minimal) return 'Belum Final';
+  return hargaDeal >= minimal ? 'AMAN' : 'TIDAK AMAN';
+}
+
+function renderBuyerMiniBadgeTHS(text, type) {
+  const safeText = escapeHtml(text || '-');
+  const badgeType = type || 'neutral';
+
+  return `
+    <span class="buyer-mini-badge-ths buyer-mini-badge-${badgeType}-ths">
+      ${safeText}
+    </span>
+  `;
+}
+
+function renderBuyerPaymentTimelineTHS(paymentList) {
+  if (!paymentList || !paymentList.length) {
+    return `<div class="buyer-r8-empty-ths">Belum ada timeline pembayaran untuk kavling ini.</div>`;
+  }
+
+  let html = `<div class="buyer-r8-timeline-ths">`;
+
+  paymentList.forEach(function(trx, index) {
+    html += `
+      <div class="buyer-r8-pay-row-ths">
+        <div class="buyer-r8-pay-dot-ths">${index + 1}</div>
+
+        <div class="buyer-r8-pay-main-ths">
+          <div class="buyer-r8-pay-top-ths">
+            <strong>${escapeHtml(trx.paymentStatus || '-')}</strong>
+            <span>${escapeHtml(trx.tanggalBayar || trx.createdAt || '-')}</span>
+          </div>
+
+          <div class="buyer-r8-pay-meta-ths">
+            ${escapeHtml(trx.metodeBayar || '-')} · ${escapeHtml(trx.idTransaksi || '-')}
+          </div>
+
+          <div class="buyer-r8-pay-note-ths">
+            ${escapeHtml(trx.catatan || '-')}
+          </div>
+        </div>
+
+        <div class="buyer-r8-pay-money-ths">
+          Rp ${formatNumber(trx.nominalBayar || 0)}
+        </div>
+      </div>
+    `;
+  });
+
+  html += `</div>`;
+  return html;
+}
+
+// function renderBuyerKavlingCardR8THS(kavlingItem) {
+//   kavlingItem = kavlingItem || {};
+
+//   const paymentList = kavlingItem.transaksi || kavlingItem.transactions || [];
+
+//   const blok =
+//     kavlingItem.blokNoKavling ||
+//     kavlingItem.blokNo ||
+//     kavlingItem.noKavling ||
+//     kavlingItem.idKavling ||
+//     '-';
+
+//   const idKavling = kavlingItem.idKavling || '-';
+//   const type = kavlingItem.type || '-';
+//   const luas = Number(kavlingItem.luas || 0);
+
+//   const hargaDeal =
+//     Number(
+//       kavlingItem.hargaDealAktif ||
+//       kavlingItem.hargaKesepakatan ||
+//       kavlingItem.hargaDeal ||
+//       0
+//     );
+
+//   const pricelist =
+//     Number(
+//       kavlingItem.hargaPricelistAdjusted ||
+//       kavlingItem.hargaPricelist ||
+//       kavlingItem.hargaAcuan ||
+//       kavlingItem.hargaKesepakatan ||
+//       0
+//     );
+
+//   const minimal =
+//     Number(
+//       kavlingItem.minimalMasukNuansa ||
+//       kavlingItem.minimalNuansa ||
+//       (pricelist ? pricelist * 0.8 : 0)
+//     );
+
+//   const feeMaks =
+//     Number(
+//       kavlingItem.feeAgencyMaks ||
+//       kavlingItem.feeMaksAgency ||
+//       (pricelist ? pricelist * 0.2 : 0)
+//     );
+
+//   const feeFinal =
+//     Number(
+//       kavlingItem.feeAgencyFinal ||
+//       kavlingItem.feeFinal ||
+//       kavlingItem.feeAgency ||
+//       0
+//     );
+
+//   const totalBayar = Number(kavlingItem.totalBayar || kavlingItem.totalMasuk || 0);
+//   const sisaBayar = Number(kavlingItem.sisaBayar || Math.max(hargaDeal - totalBayar, 0));
+
+//   const progressPercent = Math.min(
+//     Math.round(
+//       Number(kavlingItem.progressPersen || 0) * 100 ||
+//       (hargaDeal > 0 ? (totalBayar / hargaDeal) * 100 : 0)
+//     ),
+//     100
+//   );
+
+//   // const statusDeal = getBuyerDealStatusTextTHS(kavlingItem);
+
+//   const statusDeal = getBuyerDealStatusTextTHS(kavlingItem);
+
+//   let safeStatus = String(getBuyerSafeStatusTHS(kavlingItem) || '').trim();
+
+//   if (!['AMAN', 'TIDAK AMAN'].includes(safeStatus)) {
+//     safeStatus = hargaDeal >= minimal && hargaDeal > 0 ? 'AMAN' : 'TIDAK AMAN';
+//   }
+
+//   const finalType = isBuyerDealFinalTHS(kavlingItem) ? 'blue' : 'gray';
+//   const safeType = safeStatus === 'AMAN' ? 'green' : safeStatus === 'TIDAK AMAN' ? 'red' : 'gray';
+
+//   const agency = kavlingItem.namaAgency || '-';
+//   const marketing = kavlingItem.namaMarketing || '-';
+
+//   return `
+//     <div class="buyer-kavling-card buyer-r8-card-ths">
+//       <div class="buyer-r8-top-ths">
+//         <div>
+//           <div class="buyer-r8-title-ths">${escapeHtml(blok)}</div>
+//           <div class="buyer-r8-sub-ths">
+//             ${escapeHtml(idKavling)} · ${escapeHtml(type)} · ${formatNumber(luas)} m²
+//           </div>
+//         </div>
+
+//         <div class="buyer-r8-badges-ths">
+//           ${renderBuyerMiniBadgeTHS(statusDeal, finalType)}
+//           ${renderBuyerMiniBadgeTHS(safeStatus, safeType)}
+//         </div>
+//       </div>
+
+//       <div class="buyer-r8-action-ths">
+//         <button type="button" class="buyer-r8-main-btn-ths" onclick="showPage('revisi-harga-deal')">
+//           Revisi Harga Deal
+//         </button>
+//       </div>
+
+//       <div class="buyer-r8-grid-ths">
+//         <div class="buyer-r8-item-ths">
+//           <span>Pricelist</span>
+//           <strong>Rp ${formatNumber(pricelist)}</strong>
+//         </div>
+
+//         <div class="buyer-r8-item-ths">
+//           <span>Minimal Nuansa</span>
+//           <strong>Rp ${formatNumber(minimal)}</strong>
+//         </div>
+
+//         <div class="buyer-r8-item-ths">
+//           <span>Deal Aktif</span>
+//           <strong>${hargaDeal ? 'Rp ' + formatNumber(hargaDeal) : 'Belum Final'}</strong>
+//         </div>
+
+//         <div class="buyer-r8-item-ths">
+//           <span>Total Masuk</span>
+//           <strong>Rp ${formatNumber(totalBayar)}</strong>
+//         </div>
+
+//         <div class="buyer-r8-item-ths">
+//           <span>Fee Maks</span>
+//           <strong>Rp ${formatNumber(feeMaks)}</strong>
+//         </div>
+
+//         <div class="buyer-r8-item-ths">
+//           <span>Fee Final</span>
+//           <strong>${feeFinal ? 'Rp ' + formatNumber(feeFinal) : 'Belum resmi'}</strong>
+//         </div>
+
+//         <div class="buyer-r8-item-ths">
+//           <span>Sisa by Deal</span>
+//           <strong>${hargaDeal ? 'Rp ' + formatNumber(sisaBayar) : '-'}</strong>
+//         </div>
+
+//         <div class="buyer-r8-item-ths">
+//           <span>Progress</span>
+//           <strong>${progressPercent}%</strong>
+//         </div>
+//       </div>
+
+//       <div class="buyer-r8-progress-wrap-ths">
+//         <div class="buyer-r8-progress-bar-ths" style="width:${progressPercent}%"></div>
+//       </div>
+
+//       <div class="buyer-r8-footer-ths">
+//         <span>Agency: <strong>${escapeHtml(agency)}</strong></span>
+//         <span>Marketing: <strong>${escapeHtml(marketing)}</strong></span>
+//       </div>
+
+//       ${renderBuyerPaymentTimelineTHS(paymentList)}
+//     </div>
+//   `;
+// }
+
+function renderBuyerKavlingCardR8THS(kavlingItem) {
+  kavlingItem = kavlingItem || {};
+
+  const paymentList = kavlingItem.transaksi || kavlingItem.transactions || [];
+
+  const blok =
+    kavlingItem.blokNoKavling ||
+    kavlingItem.blokNo ||
+    kavlingItem.noKavling ||
+    kavlingItem.idKavling ||
+    '-';
+
+  const idKavling = kavlingItem.idKavling || '-';
+  const type = kavlingItem.type || '-';
+  const luas = Number(kavlingItem.luas || 0);
+
+  const statusDeal = getBuyerDealStatusTextTHS(kavlingItem);
+  const statusDealLower = String(statusDeal || '').toLowerCase();
+
+  const isFinal =
+    statusDealLower.includes('final') ||
+    statusDealLower.includes('revisi') ||
+    statusDealLower.includes('locked');
+
+  const adjusted = Number(
+    kavlingItem.hargaPricelistAdjusted ||
+    kavlingItem.hargaPricelist ||
+    kavlingItem.hargaAcuan ||
+    kavlingItem.hargaKesepakatan ||
+    0
+  );
+
+  const hargaDealAktif = Number(
+    kavlingItem.hargaDealAktif ||
+    kavlingItem.hargaKesepakatan ||
+    kavlingItem.hargaDeal ||
+    0
+  );
+
+  const totalMasuk = Number(
+    kavlingItem.totalBayarApproved ||
+    kavlingItem.totalBayar ||
+    kavlingItem.totalMasuk ||
+    0
+  );
+
+  const estimasiTagihan = isFinal && hargaDealAktif > 0
+    ? hargaDealAktif
+    : adjusted;
+
+  const sisaEstimasi = estimasiTagihan > 0
+    ? Math.max(estimasiTagihan - totalMasuk, 0)
+    : 0;
+
+  const progressPercent = estimasiTagihan > 0
+    ? Math.min(Math.round((totalMasuk / estimasiTagihan) * 100), 100)
+    : 0;
+
+  const finalType = isFinal ? 'blue' : 'gray';
+
+  let safeStatus = String(getBuyerSafeStatusTHS(kavlingItem) || '').trim();
+  if (!['AMAN', 'TIDAK AMAN'].includes(safeStatus)) {
+    safeStatus = adjusted > 0 ? 'AMAN' : 'Belum Dicek';
+  }
+
+  const safeType =
+    safeStatus === 'AMAN'
+      ? 'green'
+      : safeStatus === 'TIDAK AMAN'
+        ? 'red'
+        : 'gray';
+
+  const labelTagihan = isFinal ? 'Tagihan Final Resmi' : 'Estimasi Tagihan';
+  const labelSisa = isFinal ? 'Sisa Final Resmi' : 'Sisa Estimasi';
+
+  return `
+    <div class="buyer-kavling-card buyer-r8-card-ths buyer-r8-compact-card-ths">
+      <div class="buyer-r8-top-ths">
+        <div>
+          <div class="buyer-r8-title-ths">${escapeHtml(blok)}</div>
+          <div class="buyer-r8-sub-ths">
+            ${escapeHtml(idKavling)} · ${escapeHtml(type)} · ${formatNumber(luas)} m²
+          </div>
+        </div>
+
+        <div class="buyer-r8-badges-ths">
+          ${renderBuyerMiniBadgeTHS(statusDeal, finalType)}
+          ${renderBuyerMiniBadgeTHS(safeStatus, safeType)}
+        </div>
+      </div>
+
+      <div class="buyer-r8-action-ths">
+        <button type="button" class="buyer-r8-main-btn-ths" onclick="showPage('revisi-harga-deal')">
+          Revisi Harga Deal
+        </button>
+      </div>
+
+      <div class="buyer-r8-compact-grid-ths">
+        <div class="buyer-r8-item-ths">
+          <span>${labelTagihan}</span>
+          <strong>${estimasiTagihan > 0 ? 'Rp ' + formatNumber(estimasiTagihan) : '-'}</strong>
+        </div>
+
+        <div class="buyer-r8-item-ths">
+          <span>Total Masuk Approved</span>
+          <strong>Rp ${formatNumber(totalMasuk)}</strong>
+        </div>
+
+        <div class="buyer-r8-item-ths">
+          <span>${labelSisa}</span>
+          <strong>${estimasiTagihan > 0 ? 'Rp ' + formatNumber(sisaEstimasi) : '-'}</strong>
+        </div>
+
+        <div class="buyer-r8-item-ths">
+          <span>Progress</span>
+          <strong>${progressPercent}%</strong>
+        </div>
+      </div>
+
+      <div class="buyer-r8-progress-wrap-ths">
+        <div class="buyer-r8-progress-bar-ths" style="width:${progressPercent}%"></div>
+      </div>
+
+      ${
+        !isFinal
+          ? `
+            <div class="buyer-r8-compact-note-ths">
+              Harga final resmi belum tersedia karena kavling ini masih Belum Final.
+            </div>
+          `
+          : ''
+      }
+
+      ${renderBuyerPaymentTimelineTHS(paymentList)}
+    </div>
+  `;
+}
+
+// RENDER BUYER DETAIL
+    function renderBuyerDetail(result) {
+      const buyer = result.buyer || {};
+      const summary = result.summary || {};
+      const kavlings = result.kavlings || [];
+
+      document.getElementById('buyerDetailTitle').innerText =
+        buyer.namaBuyer || 'Detail Buyer';
+
+      document.getElementById('buyerDetailSubtitle').innerText =
+        `${buyer.idBuyer || '-'} · NIK ${buyer.nikBuyer || '-'} · ${buyer.noHpBuyer || '-'}`;
+
+      document.getElementById('buyerDetailBadge').innerHTML =
+        `<span class="badge badge-dp">${formatNumber(summary.totalKavling || 0)} Kavling</span>`;
+
+      const progressPercent = Math.min(
+        Math.round((summary.progressTotal || 0) * 100),
+        100
+      );
+
+      // let html = `
+      //   <div class="kavling-summary-grid">
+      //     <div class="kavling-summary-card">
+      //       <div class="kavling-summary-label">Total Kavling</div>
+      //       <div class="kavling-summary-value">${formatNumber(summary.totalKavling || 0)}</div>
+      //     </div>
+
+      //     <div class="kavling-summary-card">
+      //       <div class="kavling-summary-label">Harga Acuan</div>
+      //       <div class="kavling-summary-value">Rp ${formatNumber(summary.totalHargaDeal || 0)}</div>
+      //     </div>
+
+      //     <div class="kavling-summary-card">
+      //       <div class="kavling-summary-label">Total Masuk</div>
+      //       <div class="kavling-summary-value">Rp ${formatNumber(summary.totalBayar || 0)}</div>
+      //     </div>
+
+      //     <div class="kavling-summary-card">
+      //       <div class="kavling-summary-label">Sisa Bayar</div>
+      //       <div class="kavling-summary-value">Rp ${formatNumber(summary.totalSisa || 0)}</div>
+      //     </div>
+      //   </div>
+
+      //   <div class="progress-wrap">
+      //     <div class="progress-bar" style="width:${progressPercent}%"></div>
+      //   </div>
+
+      //   <div class="detail-card" style="margin-top:18px;">
+      //     <div class="detail-title">Data Buyer</div>
+
+      //     <div class="detail-grid" style="margin-top:12px;">
+      //       <div class="detail-item">
+      //         <div class="detail-label">Nama Buyer</div>
+      //         <div class="detail-value">${escapeHtml(buyer.namaBuyer || '-')}</div>
+      //       </div>
+
+      //       <div class="detail-item">
+      //         <div class="detail-label">NIK</div>
+      //         <div class="detail-value">${escapeHtml(buyer.nikBuyer || '-')}</div>
+      //       </div>
+
+      //       <div class="detail-item">
+      //         <div class="detail-label">No HP</div>
+      //         <div class="detail-value">${escapeHtml(buyer.noHpBuyer || '-')}</div>
+      //       </div>
+
+      //       <div class="detail-item">
+      //         <div class="detail-label">Alamat</div>
+      //         <div class="detail-value">${escapeHtml(buyer.alamatBuyer || '-')}</div>
+      //       </div>
+
+      //       <div class="detail-item">
+      //         <div class="detail-label">Created</div>
+      //         <div class="detail-value">${escapeHtml(buyer.createdAt || '-')}</div>
+      //       </div>
+
+      //       <div class="detail-item">
+      //         <div class="detail-label">Update</div>
+      //         <div class="detail-value">${escapeHtml(buyer.updatedAt || '-')}</div>
+      //       </div>
+      //     </div>
+      //   </div>
+
+      let html = `
+        <div class="buyer-main-r8-hero-ths">
+          <div class="buyer-main-r8-top-ths">
+            <div>
+              <div class="buyer-main-r8-kicker-ths">Buyer Profile</div>
+              <div class="buyer-main-r8-name-ths">${escapeHtml(buyer.namaBuyer || 'Detail Buyer')}</div>
+              <div class="buyer-main-r8-sub-ths">
+                ${escapeHtml(buyer.idBuyer || '-')} · NIK ${escapeHtml(buyer.nikBuyer || '-')}
+              </div>
+            </div>
+
+            <div class="buyer-main-r8-badge-ths">
+              ${formatNumber(summary.totalKavling || 0)} Kavling
+            </div>
+          </div>
+
+          <div class="buyer-main-r8-progress-card-ths">
+            <div class="buyer-main-r8-progress-head-ths">
+              <span>Progress total pembayaran buyer</span>
+              <strong>${progressPercent}%</strong>
+            </div>
+
+            <div class="buyer-main-r8-bar-ths">
+              <div style="width:${progressPercent}%"></div>
+            </div>
+
+            <div class="buyer-main-r8-progress-note-ths">
+              Total masuk Rp ${formatNumber(summary.totalBayar || 0)}
+              dari Harga Deal Aktif Rp ${formatNumber(summary.totalHargaDeal || 0)}
+            </div>
+          </div>
+
+          <div class="buyer-main-r8-grid-ths">
+            <div class="buyer-main-r8-mini-ths">
+              <span>Total Kavling</span>
+              <strong>${formatNumber(summary.totalKavling || 0)}</strong>
+            </div>
+
+            <div class="buyer-main-r8-mini-ths">
+              <span>Harga Deal Aktif</span>
+              <strong>Rp ${formatNumber(summary.totalHargaDeal || 0)}</strong>
+            </div>
+
+            <div class="buyer-main-r8-mini-ths">
+              <span>Total Masuk</span>
+              <strong>Rp ${formatNumber(summary.totalBayar || 0)}</strong>
+            </div>
+
+            <div class="buyer-main-r8-mini-ths">
+              <span>Sisa Bayar</span>
+              <strong>Rp ${formatNumber(summary.totalSisa || 0)}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="buyer-main-r8-section-ths">
+          <div class="buyer-main-r8-section-head-ths">
+            <div>
+              <div class="buyer-main-r8-section-title-ths">Data Buyer</div>
+              <div class="buyer-main-r8-section-sub-ths">Informasi dasar buyer yang tercatat di database.</div>
+            </div>
+          </div>
+
+          <div class="buyer-main-r8-info-grid-ths">
+            <div class="buyer-main-r8-info-ths">
+              <span>Nama Buyer</span>
+              <strong>${escapeHtml(buyer.namaBuyer || '-')}</strong>
+            </div>
+
+            <div class="buyer-main-r8-info-ths">
+              <span>NIK</span>
+              <strong>${escapeHtml(buyer.nikBuyer || '-')}</strong>
+            </div>
+
+            <div class="buyer-main-r8-info-ths">
+              <span>No HP</span>
+              <strong>${escapeHtml(buyer.noHpBuyer || '-')}</strong>
+            </div>
+
+            <div class="buyer-main-r8-info-ths">
+              <span>Alamat</span>
+              <strong>${escapeHtml(buyer.alamatBuyer || '-')}</strong>
+            </div>
+
+            <div class="buyer-main-r8-info-ths">
+              <span>Sumber Buyer</span>
+              <strong>${escapeHtml(buyer.sumberBuyer || '-')}</strong>
+            </div>
+
+            <div class="buyer-main-r8-info-ths">
+              <span>Agency</span>
+              <strong>${escapeHtml(buyer.namaAgency || '-')}</strong>
+            </div>
+
+            <div class="buyer-main-r8-info-ths">
+              <span>Marketing</span>
+              <strong>${escapeHtml(buyer.namaMarketing || '-')}</strong>
+            </div>
+
+            <div class="buyer-main-r8-info-ths">
+              <span>Created</span>
+              <strong>${escapeHtml(buyer.createdAt || '-')}</strong>
+            </div>
+
+            <div class="buyer-main-r8-info-ths">
+              <span>Updated</span>
+              <strong>${escapeHtml(buyer.updatedAt || '-')}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div id="buyerHargaDealCardTHS" style="margin-top:18px;">
+          <div class="loading">Menyiapkan ringkasan harga deal buyer...</div>
+        </div>
+
+        <div class="buyer-main-r8-section-ths buyer-main-r8-kavling-section-ths">
+          <div class="buyer-main-r8-section-head-ths">
+            <div>
+              <div class="buyer-main-r8-section-title-ths">Daftar Kavling Buyer</div>
+              <div class="buyer-main-r8-section-sub-ths">
+                Semua kavling aktif milik buyer beserta harga deal, fee, dan progress pembayaran.
+              </div>
+            </div>
+          </div>
+      `;
+
+      if (!kavlings.length) {
+        html += `<div class="empty">Buyer ini belum memiliki transaksi kavling aktif.</div>`;
+      } else {
+        html += `<div class="buyer-kavling-list buyer-r8-list-ths">`;
+
+        kavlings.forEach(function(kavlingItem) {
+          html += renderBuyerKavlingCardR8THS(kavlingItem);
+        });
+
+        html += `</div>`;
+      }
+
+      html += `</div>`;
+
+      document.getElementById('buyerDetailContent').innerHTML = html;
+
+      // STAGE 2B - Load ringkasan harga deal setelah HTML utama selesai dirender.
+      // Menggunakan buyer.idBuyer agar card membaca seluruh kavling milik buyer aktif.
+      if (typeof loadHargaDealBuyerCardTHS === 'function') {
+        loadHargaDealBuyerCardTHS(buyer.idBuyer);
+      }
+    }
+// END RENDER BUYER DETAIL
+
+// SHOW BUYER DETAIL - ALERT
+    function showBuyerDetailAlert(type, message) {
+      const alert = document.getElementById('buyerDetailAlert');
+      if (!alert) return;
+
+      alert.className = 'alert ' + (type === 'success' ? 'alert-success' : 'alert-error');
+      alert.innerText = message;
+      alert.classList.remove('hidden');
+
+      setTimeout(function() {
+        alert.classList.add('hidden');
+      }, 8000);
+    }
+// END SHOW BUYER DETAIL - ALERT
+
+
+
+</script>

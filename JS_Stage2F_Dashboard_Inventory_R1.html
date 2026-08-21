@@ -1,0 +1,1043 @@
+<script>
+  /**
+   * =========================================================
+   * STAGE 2F.3D.4B-R1 — DASHBOARD MICRO UI POLISH
+   * + R1.1 OBSERVER / IDEMPOTENCY STABILIZATION
+   * Sistem Admin THR
+   * Base Version : 2F.3D.4B-R1-v1.0.0
+   * Patch Version: 2F.3D.4B-R1.1-v1.0.0
+   * =========================================================
+   *
+   * DEPENDENCY:
+   * - 2F.3D.4A Dashboard Inventory Read Model
+   * - 2F.3D.4B Dashboard Semantic UI Consumer
+   *
+   * CONTRACT:
+   * - UI-only / client-only.
+   * - No backend patch.
+   * - No DB write.
+   * - No change to Stage 2F inventory semantics.
+   * - No change to transaction / finance / harga deal / NUP transfer.
+   * - R1 may be removed without affecting 4B.
+   * - R1.1 only stabilizes observer lifecycle + idempotent DOM writes.
+   *
+   * R1.1 SAFETY GOALS:
+   * - Never create an observer self-trigger loop.
+   * - Never rewrite DOM when the intended value is already present.
+   * - Coalesce repeated schedule requests into one apply.
+   * - Re-apply after legitimate Stage 2F semantic rerender only.
+   * - Keep existing R1 verifier backward-compatible.
+   */
+
+  (function () {
+    "use strict";
+
+    const R1 = {
+      stage: "2F.3D.4B-R1",
+      version: "2F.3D.4B-R1-v1.0.0",
+
+      patchStage: "2F.3D.4B-R1.1",
+      patchVersion: "2F.3D.4B-R1.1-v1.0.0",
+
+      rootObserver: null,
+      lifecycleObserver: null,
+      observedRoot: null,
+
+      scheduled: false,
+      applying: false,
+      scheduleHandle: null,
+      scheduleHandleType: "",
+
+      applyCount: 0,
+      changedApplyCount: 0,
+      scheduleCount: 0,
+      coalescedScheduleCount: 0,
+      rootObserverCreateCount: 0,
+      lifecycleObserverCreateCount: 0,
+      rootObserverAttachCount: 0,
+      rootReplacementCount: 0,
+
+      lastApplyAt: 0,
+      lastApplyReason: "",
+      lastApplyChanged: false,
+      lastError: "",
+    };
+
+    /**
+     * Exposed only for diagnostics / browser reconciliation.
+     * It does not provide any write path to the database/backend.
+     */
+    window.__STAGE2F_DASHBOARD_R1_STATE_THR__ = R1;
+
+    const R1_TARGET_SELECTOR = [
+      ".stage2f-dash-contract-pill-thr",
+      ".stage2f-dash-domain-card-thr.catalog",
+      ".stage2f-dash-active-pill-thr",
+      ".stage2f-dash-product-grid-thr",
+      ".stage2f-dash-panel-thr",
+      "[data-stage2f-product-code]",
+    ].join(",");
+
+    function text(value) {
+      return String(value == null ? "" : value).trim();
+    }
+
+    function numberFromText(value) {
+      const match = text(value).replace(/\./g, "").match(/-?\d+/);
+      return match ? Number(match[0]) : 0;
+    }
+
+    function wait(ms) {
+      return new Promise(function (resolve) {
+        setTimeout(resolve, ms);
+      });
+    }
+
+    function setTextIfChanged(el, value) {
+      if (!el) return false;
+
+      const next = String(value == null ? "" : value);
+      if (el.textContent === next) return false;
+
+      el.textContent = next;
+      return true;
+    }
+
+    function setAttributeIfChanged(el, name, value) {
+      if (!el) return false;
+
+      const next = String(value == null ? "" : value);
+      if (el.getAttribute(name) === next) return false;
+
+      el.setAttribute(name, next);
+      return true;
+    }
+
+    function addClassIfMissing(el, className) {
+      if (!el || el.classList.contains(className)) return false;
+      el.classList.add(className);
+      return true;
+    }
+
+    function removeClassIfPresent(el, className) {
+      if (!el || !el.classList.contains(className)) return false;
+      el.classList.remove(className);
+      return true;
+    }
+
+    function setExclusiveStateClass(el, activeClass, inactiveClass, active) {
+      if (!el) return false;
+
+      let changed = false;
+
+      if (active) {
+        changed = addClassIfMissing(el, activeClass) || changed;
+        changed = removeClassIfPresent(el, inactiveClass) || changed;
+      } else {
+        changed = addClassIfMissing(el, inactiveClass) || changed;
+        changed = removeClassIfPresent(el, activeClass) || changed;
+      }
+
+      return changed;
+    }
+
+    function cancelScheduledApply() {
+      if (!R1.scheduled || R1.scheduleHandle == null) {
+        R1.scheduled = false;
+        R1.scheduleHandle = null;
+        R1.scheduleHandleType = "";
+        return;
+      }
+
+      if (
+        R1.scheduleHandleType === "RAF" &&
+        typeof window.cancelAnimationFrame === "function"
+      ) {
+        window.cancelAnimationFrame(R1.scheduleHandle);
+      } else {
+        clearTimeout(R1.scheduleHandle);
+      }
+
+      R1.scheduled = false;
+      R1.scheduleHandle = null;
+      R1.scheduleHandleType = "";
+    }
+
+    /**
+     * R1.1 scheduler:
+     * many observer events in the same render burst => one apply only.
+     */
+    function scheduleApply(reason) {
+      if (R1.scheduled) {
+        R1.coalescedScheduleCount++;
+        return false;
+      }
+
+      R1.scheduled = true;
+      R1.scheduleCount++;
+
+      const execute = function () {
+        R1.scheduled = false;
+        R1.scheduleHandle = null;
+        R1.scheduleHandleType = "";
+
+        applyStage2FDashboardR1THR_(reason || "SCHEDULED");
+      };
+
+      if (typeof window.requestAnimationFrame === "function") {
+        R1.scheduleHandleType = "RAF";
+        R1.scheduleHandle = window.requestAnimationFrame(execute);
+      } else {
+        R1.scheduleHandleType = "TIMEOUT";
+        R1.scheduleHandle = setTimeout(execute, 40);
+      }
+
+      return true;
+    }
+
+    function markActiveBadges(root) {
+      let changed = false;
+
+      root
+        .querySelectorAll(".stage2f-dash-active-pill-thr")
+        .forEach(function (pill) {
+          const value = numberFromText(pill.textContent);
+          const isPositive = value > 0;
+
+          changed =
+            setExclusiveStateClass(
+              pill,
+              "stage2f-r1-positive-thr",
+              "stage2f-r1-zero-thr",
+              isPositive,
+            ) || changed;
+
+          changed =
+            setAttributeIfChanged(
+              pill,
+              "data-stage2f-r1-state",
+              isPositive ? "positive" : "zero",
+            ) || changed;
+        });
+
+      return changed;
+    }
+
+    function patchOperatorWording(root) {
+      let changed = false;
+
+      const contractPill = root.querySelector(
+        ".stage2f-dash-contract-pill-thr",
+      );
+
+      if (contractPill) {
+        changed =
+          setTextIfChanged(contractPill, "DATA TERVERIFIKASI") || changed;
+
+        changed =
+          setAttributeIfChanged(
+            contractPill,
+            "data-stage2f-r1-copy",
+            "verified",
+          ) || changed;
+      }
+
+      const catalogOverview = root.querySelector(
+        ".stage2f-dash-domain-card-thr.catalog",
+      );
+
+      if (catalogOverview) {
+        const title = catalogOverview.querySelector(
+          ".stage2f-dash-domain-title-thr",
+        );
+
+        const note = catalogOverview.querySelector(
+          ".stage2f-dash-domain-note-thr",
+        );
+
+        changed = setTextIfChanged(title, "Product Type Tersedia") || changed;
+
+        changed =
+          setTextIfChanged(
+            note,
+            "Mengikuti master database · type baru otomatis ikut.",
+          ) || changed;
+
+        changed =
+          setAttributeIfChanged(
+            catalogOverview,
+            "data-stage2f-r1-catalog-label",
+            "product-type-tersedia",
+          ) || changed;
+      }
+
+      const catalogPanel = Array.from(
+        root.querySelectorAll(".stage2f-dash-panel-thr"),
+      ).find(function (panel) {
+        return !!panel.querySelector("[data-stage2f-product-code]");
+      });
+
+      if (catalogPanel) {
+        const eyebrow = catalogPanel.querySelector(".stage2f-dash-eyebrow-thr");
+
+        const paragraph = catalogPanel.querySelector(
+          ".stage2f-dash-panel-head-thr p",
+        );
+
+        const countPill = catalogPanel.querySelector(
+          ".stage2f-dash-count-pill-thr",
+        );
+
+        changed = setTextIfChanged(eyebrow, "PRODUCT CATALOG") || changed;
+
+        changed =
+          setTextIfChanged(
+            paragraph,
+            "Tipe mengikuti master database. Unit dan luas hanya menghitung Kavling Fisik aktif.",
+          ) || changed;
+
+        if (countPill) {
+          const count = numberFromText(countPill.textContent);
+
+          changed =
+            setTextIfChanged(countPill, count + " di Catalog") || changed;
+
+          changed =
+            setAttributeIfChanged(
+              countPill,
+              "data-stage2f-r1-catalog-count",
+              String(count),
+            ) || changed;
+        }
+      }
+
+      return changed;
+    }
+
+    function patchMobileSafety(root) {
+      let changed = false;
+
+      const page = document.getElementById("page-dashboard");
+
+      changed =
+        addClassIfMissing(root, "stage2f-r1-mobile-compact-ready-thr") ||
+        changed;
+
+      changed =
+        setAttributeIfChanged(root, "data-stage2f-r1-mobile-compact", "true") ||
+        changed;
+
+      if (page) {
+        changed =
+          addClassIfMissing(page, "stage2f-r1-mobile-safe-area-thr") || changed;
+
+        changed =
+          setAttributeIfChanged(page, "data-stage2f-r1-safe-area", "true") ||
+          changed;
+      }
+
+      const mobileHome = document.querySelector(".ths-mobile-home");
+
+      if (mobileHome) {
+        changed =
+          addClassIfMissing(mobileHome, "stage2f-r1-mobile-safe-area-thr") ||
+          changed;
+
+        changed =
+          setAttributeIfChanged(
+            mobileHome,
+            "data-stage2f-r1-safe-area",
+            "true",
+          ) || changed;
+      }
+
+      return changed;
+    }
+
+    function rootIsReady(root) {
+      return (
+        !!root &&
+        root.getAttribute("data-stage2f-loaded") === "true" &&
+        root.getAttribute("data-stage2f-contract-valid") === "true"
+      );
+    }
+
+    function disconnectRootObserver() {
+      if (R1.rootObserver) {
+        R1.rootObserver.disconnect();
+      }
+    }
+
+    function mutationNodeTouchesR1Target(node) {
+      if (!node || node.nodeType !== 1) return false;
+
+      if (
+        typeof node.matches === "function" &&
+        node.matches(R1_TARGET_SELECTOR)
+      ) {
+        return true;
+      }
+
+      return !!(
+        typeof node.querySelector === "function" &&
+        node.querySelector(R1_TARGET_SELECTOR)
+      );
+    }
+
+    function mutationTouchesR1Target(root, mutation) {
+      if (!root || !mutation) return false;
+
+      if (mutation.type === "attributes") {
+        return (
+          mutation.target === root &&
+          (mutation.attributeName === "data-stage2f-loaded" ||
+            mutation.attributeName === "data-stage2f-contract-valid")
+        );
+      }
+
+      if (mutation.type !== "childList") return false;
+
+      /**
+       * Direct semantic-root replacement / rerender.
+       */
+      if (mutation.target === root) return true;
+
+      /**
+       * Rerender inside an R1-owned semantic area.
+       */
+      if (
+        mutation.target &&
+        mutation.target.nodeType === 1 &&
+        typeof mutation.target.closest === "function" &&
+        mutation.target.closest(R1_TARGET_SELECTOR)
+      ) {
+        return true;
+      }
+
+      const added = Array.from(mutation.addedNodes || []);
+      const removed = Array.from(mutation.removedNodes || []);
+
+      return added.concat(removed).some(mutationNodeTouchesR1Target);
+    }
+
+    function ensureRootObserver() {
+      if (R1.rootObserver) return R1.rootObserver;
+
+      R1.rootObserver = new MutationObserver(function (mutations) {
+        if (R1.applying) return;
+
+        const root = document.getElementById("stage2fDashboardInventoryTHR");
+        if (!root || root !== R1.observedRoot) return;
+
+        const shouldApply = mutations.some(function (mutation) {
+          return mutationTouchesR1Target(root, mutation);
+        });
+
+        if (shouldApply) {
+          scheduleApply("SEMANTIC_ROOT_MUTATION");
+        }
+      });
+
+      R1.rootObserverCreateCount++;
+      return R1.rootObserver;
+    }
+
+    function observeSemanticRoot(root) {
+      if (!root) return false;
+
+      const observer = ensureRootObserver();
+
+      /**
+       * Re-observe after disconnect or after semantic-root replacement.
+       * Calling observe again with the same target/options is safe.
+       */
+      observer.observe(root, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-stage2f-loaded", "data-stage2f-contract-valid"],
+      });
+
+      if (R1.observedRoot !== root) {
+        R1.observedRoot = root;
+        R1.rootObserverAttachCount++;
+      }
+
+      return true;
+    }
+
+    function nodeContainsSemanticRoot(node) {
+      if (!node || node.nodeType !== 1) return false;
+
+      if (node.id === "stage2fDashboardInventoryTHR") return true;
+
+      return !!(
+        typeof node.querySelector === "function" &&
+        node.querySelector("#stage2fDashboardInventoryTHR")
+      );
+    }
+
+    function ensureLifecycleObserver() {
+      if (R1.lifecycleObserver) return R1.lifecycleObserver;
+
+      R1.lifecycleObserver = new MutationObserver(function (mutations) {
+        const rootNow = document.getElementById("stage2fDashboardInventoryTHR");
+
+        /**
+         * Fast path: same root still mounted.
+         * No lifecycle work needed.
+         */
+        if (rootNow && rootNow === R1.observedRoot) return;
+
+        const rootTouched = mutations.some(function (mutation) {
+          if (mutation.type !== "childList") return false;
+
+          const nodes = Array.from(mutation.addedNodes || []).concat(
+            Array.from(mutation.removedNodes || []),
+          );
+
+          return nodes.some(nodeContainsSemanticRoot);
+        });
+
+        if (!rootTouched && !rootNow) return;
+
+        disconnectRootObserver();
+
+        if (rootNow && rootNow !== R1.observedRoot) {
+          R1.rootReplacementCount++;
+          R1.observedRoot = null;
+          observeSemanticRoot(rootNow);
+          scheduleApply("SEMANTIC_ROOT_REPLACED");
+        } else if (!rootNow) {
+          R1.observedRoot = null;
+        }
+      });
+
+      R1.lifecycleObserverCreateCount++;
+      return R1.lifecycleObserver;
+    }
+
+    function connectLifecycleObserver() {
+      const observer = ensureLifecycleObserver();
+      const target = document.body || document.documentElement;
+
+      if (!target) return false;
+
+      observer.observe(target, {
+        childList: true,
+        subtree: true,
+      });
+
+      return true;
+    }
+
+    function applyStage2FDashboardR1THR_(reason) {
+      const root = document.getElementById("stage2fDashboardInventoryTHR");
+
+      if (!root || root.getAttribute("data-stage2f-loaded") !== "true") {
+        return false;
+      }
+
+      if (R1.applying) {
+        return false;
+      }
+
+      /**
+       * Critical R1.1 guard:
+       * disconnect the semantic-root observer while R1 writes its own DOM.
+       * The lifecycle observer remains safe because it only reacts to root
+       * insertion/removal, not to text/class changes inside the root.
+       */
+      disconnectRootObserver();
+
+      R1.applying = true;
+      R1.applyCount++;
+      R1.lastApplyAt = Date.now();
+      R1.lastApplyReason = String(reason || "DIRECT");
+      R1.lastApplyChanged = false;
+
+      try {
+        R1.lastError = "";
+
+        let changed = false;
+
+        changed = patchOperatorWording(root) || changed;
+        changed = markActiveBadges(root) || changed;
+        changed = patchMobileSafety(root) || changed;
+
+        changed =
+          addClassIfMissing(root, "stage2f-dashboard-r1-thr") || changed;
+
+        changed =
+          setAttributeIfChanged(root, "data-stage2f-r1-applied", "true") ||
+          changed;
+
+        changed =
+          setAttributeIfChanged(root, "data-stage2f-r1-version", R1.version) ||
+          changed;
+
+        changed =
+          setAttributeIfChanged(root, "data-stage2f-r11-applied", "true") ||
+          changed;
+
+        changed =
+          setAttributeIfChanged(
+            root,
+            "data-stage2f-r11-version",
+            R1.patchVersion,
+          ) || changed;
+
+        R1.lastApplyChanged = changed;
+        if (changed) R1.changedApplyCount++;
+
+        return true;
+      } catch (error) {
+        R1.lastError =
+          error && error.message ? error.message : String(error || "");
+
+        console.error("[STAGE 2F.3D.4B-R1.1][APPLY_ERROR]", error);
+
+        return false;
+      } finally {
+        R1.applying = false;
+
+        /**
+         * Reconnect only to the current live root.
+         */
+        const liveRoot = document.getElementById(
+          "stage2fDashboardInventoryTHR",
+        );
+
+        if (liveRoot) {
+          observeSemanticRoot(liveRoot);
+        }
+      }
+    }
+
+    function getR1StateSnapshot() {
+      return {
+        stage: R1.stage,
+        version: R1.version,
+        patchStage: R1.patchStage,
+        patchVersion: R1.patchVersion,
+
+        scheduled: R1.scheduled,
+        applying: R1.applying,
+
+        applyCount: R1.applyCount,
+        changedApplyCount: R1.changedApplyCount,
+        scheduleCount: R1.scheduleCount,
+        coalescedScheduleCount: R1.coalescedScheduleCount,
+
+        rootObserverCreateCount: R1.rootObserverCreateCount,
+        lifecycleObserverCreateCount: R1.lifecycleObserverCreateCount,
+        rootObserverAttachCount: R1.rootObserverAttachCount,
+        rootReplacementCount: R1.rootReplacementCount,
+
+        rootObserverExists: !!R1.rootObserver,
+        lifecycleObserverExists: !!R1.lifecycleObserver,
+        observedRootConnected: !!(
+          R1.observedRoot && R1.observedRoot.isConnected
+        ),
+
+        lastApplyAt: R1.lastApplyAt,
+        lastApplyReason: R1.lastApplyReason,
+        lastApplyChanged: R1.lastApplyChanged,
+        lastError: R1.lastError,
+      };
+    }
+
+    /**
+     * =========================================================
+     * PUBLIC APPLY — backward-compatible name
+     * =========================================================
+     */
+    window.applyStage2FDashboardR1THR = function () {
+      return applyStage2FDashboardR1THR_("MANUAL_APPLY");
+    };
+
+    /**
+     * =========================================================
+     * PUBLIC R1 VERIFIER — existing contract retained
+     * =========================================================
+     */
+    window.verifyStage2FDashboardR1THR = function () {
+      applyStage2FDashboardR1THR_("R1_VERIFY");
+
+      const root = document.getElementById("stage2fDashboardInventoryTHR");
+      const page = document.getElementById("page-dashboard");
+
+      const baseVerify =
+        typeof window.verifyStage2FDashboardSemanticConsumerTHR === "function"
+          ? window.verifyStage2FDashboardSemanticConsumerTHR()
+          : null;
+
+      const contractPill = root
+        ? root.querySelector(".stage2f-dash-contract-pill-thr")
+        : null;
+
+      const catalogTitle = root
+        ? root.querySelector(
+            ".stage2f-dash-domain-card-thr.catalog .stage2f-dash-domain-title-thr",
+          )
+        : null;
+
+      const catalogPanel = root
+        ? Array.from(root.querySelectorAll(".stage2f-dash-panel-thr")).find(
+            function (panel) {
+              return !!panel.querySelector("[data-stage2f-product-code]");
+            },
+          )
+        : null;
+
+      const catalogCountPill = catalogPanel
+        ? catalogPanel.querySelector(".stage2f-dash-count-pill-thr")
+        : null;
+
+      const activePills = root
+        ? Array.from(root.querySelectorAll(".stage2f-dash-active-pill-thr"))
+        : [];
+
+      const zeroPills = activePills.filter(function (pill) {
+        return numberFromText(pill.textContent) === 0;
+      });
+
+      const positivePills = activePills.filter(function (pill) {
+        return numberFromText(pill.textContent) > 0;
+      });
+
+      const zeroBadgesNeutral = zeroPills.every(function (pill) {
+        return (
+          pill.classList.contains("stage2f-r1-zero-thr") &&
+          !pill.classList.contains("stage2f-r1-positive-thr")
+        );
+      });
+
+      const positiveBadgesPositive = positivePills.every(function (pill) {
+        return (
+          pill.classList.contains("stage2f-r1-positive-thr") &&
+          !pill.classList.contains("stage2f-r1-zero-thr")
+        );
+      });
+
+      const productGrid = root
+        ? root.querySelector(".stage2f-dash-product-grid-thr")
+        : null;
+
+      let mobileCompactComputed = true;
+      let mobileSafeAreaComputed = true;
+
+      if (window.innerWidth <= 720) {
+        if (productGrid) {
+          const columns = getComputedStyle(productGrid)
+            .gridTemplateColumns.split(" ")
+            .filter(Boolean);
+
+          mobileCompactComputed = columns.length === 2;
+        } else {
+          mobileCompactComputed = false;
+        }
+
+        if (page) {
+          const bottomPadding = parseFloat(
+            getComputedStyle(page).paddingBottom || "0",
+          );
+
+          mobileSafeAreaComputed = bottomPadding >= 90;
+        } else {
+          mobileSafeAreaComputed = false;
+        }
+      }
+
+      const checks = {
+        base4BPass:
+          !!baseVerify &&
+          baseVerify.status === "PASS" &&
+          baseVerify.success === true,
+
+        r1Applied:
+          !!root && root.getAttribute("data-stage2f-r1-applied") === "true",
+
+        verifiedCopy:
+          text(contractPill && contractPill.textContent) ===
+          "DATA TERVERIFIKASI",
+
+        catalogLabelClear:
+          text(catalogTitle && catalogTitle.textContent) ===
+          "Product Type Tersedia",
+
+        catalogCountCopy:
+          !!catalogCountPill &&
+          text(catalogCountPill.textContent).includes("di Catalog"),
+
+        zeroBadgesNeutral: zeroPills.length > 0 && zeroBadgesNeutral,
+
+        positiveBadgesPositive: positiveBadgesPositive,
+
+        mobileCompactClass:
+          !!root &&
+          root.classList.contains("stage2f-r1-mobile-compact-ready-thr"),
+
+        mobileCompactComputed: mobileCompactComputed,
+
+        safeAreaClass:
+          !!page && page.classList.contains("stage2f-r1-mobile-safe-area-thr"),
+
+        mobileSafeAreaComputed: mobileSafeAreaComputed,
+
+        baseContractStillValid:
+          !!root && root.getAttribute("data-stage2f-contract-valid") === "true",
+
+        r1ErrorEmpty: R1.lastError === "",
+      };
+
+      const success = Object.keys(checks).every(function (key) {
+        return checks[key] === true;
+      });
+
+      const payload = {
+        stage: R1.stage,
+        version: R1.version,
+        patchVersion: R1.patchVersion,
+        mode: "BROWSER_VERIFY_UI_ONLY",
+        status: success ? "PASS" : "FAIL",
+        success: success,
+
+        viewport: {
+          width: window.innerWidth,
+          mobile: window.innerWidth <= 720,
+        },
+
+        badges: {
+          total: activePills.length,
+          zero: zeroPills.length,
+          positive: positivePills.length,
+        },
+
+        checks: checks,
+        applyCount: R1.applyCount,
+        changedApplyCount: R1.changedApplyCount,
+        r1Error: R1.lastError,
+      };
+
+      console.log(
+        "[STAGE 2F.3D.4B-R1][BROWSER_VERIFY] " + JSON.stringify(payload),
+      );
+
+      return payload;
+    };
+
+    /**
+     * =========================================================
+     * R1.1 DIAGNOSTIC SNAPSHOT
+     * =========================================================
+     */
+    window.getStage2FDashboardR11StateTHR = function () {
+      const snapshot = getR1StateSnapshot();
+
+      console.log("[STAGE 2F.3D.4B-R1.1][STATE] " + JSON.stringify(snapshot));
+
+      return snapshot;
+    };
+
+    /**
+     * =========================================================
+     * R1.1 STABILITY VERIFIER
+     * Returns Promise<Object>.
+     * Run in browser console with:
+     *   await verifyStage2FDashboardR11THR()
+     * =========================================================
+     */
+    window.verifyStage2FDashboardR11THR = async function () {
+      const root = document.getElementById("stage2fDashboardInventoryTHR");
+
+      /**
+       * First validate the already-locked semantic/UI layers.
+       * Their own verifier may perform one legitimate direct R1 apply,
+       * therefore the idle sampling starts only AFTER those checks finish.
+       */
+      let base4B = null;
+      let baseR1 = null;
+      let verifierError = "";
+
+      try {
+        if (
+          typeof window.verifyStage2FDashboardSemanticConsumerTHR === "function"
+        ) {
+          base4B = window.verifyStage2FDashboardSemanticConsumerTHR();
+        }
+
+        if (typeof window.verifyStage2FDashboardR1THR === "function") {
+          baseR1 = window.verifyStage2FDashboardR1THR();
+        }
+      } catch (error) {
+        verifierError =
+          error && error.message ? error.message : String(error || "");
+      }
+
+      /**
+       * Let all legitimate queued render/apply work settle first.
+       */
+      await wait(250);
+
+      const idleBefore = R1.applyCount;
+      await wait(1500);
+      const idleAfter = R1.applyCount;
+      const idleDelta = idleAfter - idleBefore;
+
+      /**
+       * Scheduler coalescing test:
+       * 8 rapid requests must become at most one actual apply.
+       */
+      const burstBefore = R1.applyCount;
+
+      for (let i = 0; i < 8; i++) {
+        scheduleApply("R1.1_VERIFY_BURST");
+      }
+
+      await wait(120);
+
+      const burstAfter = R1.applyCount;
+      const burstDelta = burstAfter - burstBefore;
+
+      /**
+       * And after the burst, the runtime must return to a quiet idle state.
+       */
+      await wait(250);
+      const postBurstBefore = R1.applyCount;
+      await wait(1000);
+      const postBurstAfter = R1.applyCount;
+      const postBurstIdleDelta = postBurstAfter - postBurstBefore;
+
+      const liveRoot = document.getElementById("stage2fDashboardInventoryTHR");
+
+      const checks = {
+        rootExists: !!liveRoot,
+
+        rootReady: rootIsReady(liveRoot),
+
+        base4BPass:
+          !!base4B && base4B.status === "PASS" && base4B.success === true,
+
+        baseR1Pass:
+          !!baseR1 && baseR1.status === "PASS" && baseR1.success === true,
+
+        r11Applied:
+          !!liveRoot &&
+          liveRoot.getAttribute("data-stage2f-r11-applied") === "true",
+
+        r11VersionCorrect:
+          !!liveRoot &&
+          liveRoot.getAttribute("data-stage2f-r11-version") === R1.patchVersion,
+
+        rootObserverExists: !!R1.rootObserver,
+
+        lifecycleObserverExists: !!R1.lifecycleObserver,
+
+        rootObserverCreatedOnce: R1.rootObserverCreateCount === 1,
+
+        lifecycleObserverCreatedOnce: R1.lifecycleObserverCreateCount === 1,
+
+        observedRootIsCurrent:
+          !!liveRoot && R1.observedRoot === liveRoot && liveRoot.isConnected,
+
+        notApplying: R1.applying === false,
+
+        notScheduled: R1.scheduled === false,
+
+        idleStable: idleDelta === 0,
+
+        burstCoalesced: burstDelta <= 1,
+
+        postBurstIdleStable: postBurstIdleDelta === 0,
+
+        baseContractStillValid:
+          !!liveRoot &&
+          liveRoot.getAttribute("data-stage2f-contract-valid") === "true",
+
+        r1ErrorEmpty: R1.lastError === "",
+
+        verifierErrorEmpty: verifierError === "",
+      };
+
+      const success = Object.keys(checks).every(function (key) {
+        return checks[key] === true;
+      });
+
+      const payload = {
+        stage: R1.patchStage,
+        version: R1.patchVersion,
+        mode: "BROWSER_RUNTIME_STABILITY_VERIFY",
+        status: success ? "PASS" : "FAIL",
+        success: success,
+
+        checks: checks,
+
+        runtime: {
+          applyCount: R1.applyCount,
+          changedApplyCount: R1.changedApplyCount,
+          scheduleCount: R1.scheduleCount,
+          coalescedScheduleCount: R1.coalescedScheduleCount,
+
+          rootObserverCreateCount: R1.rootObserverCreateCount,
+          lifecycleObserverCreateCount: R1.lifecycleObserverCreateCount,
+          rootObserverAttachCount: R1.rootObserverAttachCount,
+          rootReplacementCount: R1.rootReplacementCount,
+
+          idleBefore: idleBefore,
+          idleAfter: idleAfter,
+          idleDelta: idleDelta,
+
+          burstBefore: burstBefore,
+          burstAfter: burstAfter,
+          burstDelta: burstDelta,
+
+          postBurstBefore: postBurstBefore,
+          postBurstAfter: postBurstAfter,
+          postBurstIdleDelta: postBurstIdleDelta,
+
+          lastApplyReason: R1.lastApplyReason,
+          lastApplyChanged: R1.lastApplyChanged,
+        },
+
+        base4B: base4B,
+        baseR1: baseR1,
+
+        r11Error: R1.lastError,
+        verifierError: verifierError,
+      };
+
+      console.log(
+        "[STAGE 2F.3D.4B-R1.1][BROWSER_VERIFY] " + JSON.stringify(payload),
+      );
+
+      return payload;
+    };
+
+    /**
+     * =========================================================
+     * BOOTSTRAP
+     * =========================================================
+     */
+    function bootStage2FDashboardR11THR_() {
+      connectLifecycleObserver();
+
+      const root = document.getElementById("stage2fDashboardInventoryTHR");
+      if (root) observeSemanticRoot(root);
+
+      scheduleApply("BOOT");
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener(
+        "DOMContentLoaded",
+        function () {
+          bootStage2FDashboardR11THR_();
+        },
+        { once: true },
+      );
+    } else {
+      bootStage2FDashboardR11THR_();
+    }
+  })();
+</script>

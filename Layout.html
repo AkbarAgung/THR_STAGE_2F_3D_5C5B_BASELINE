@@ -1,0 +1,3496 @@
+
+<div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-title">SISTEM ADMIN THR</div>
+        <div class="brand-subtitle">Operator Panel MVP</div>
+      </div>
+
+      <nav class="menu">
+        <div class="sidebar-group">
+          <div class="sidebar-group-title">Dashboard Utama</div>
+
+          <button class="menu-button active mobile-nav-main" data-mobile-label="Home" onclick="showPage('dashboard', this)">
+            Dashboard
+          </button>
+
+          <button class="menu-button mobile-nav-hidden" onclick="showPage('dashboard-manager', this)">
+            Dashboard Manager
+          </button>
+
+          <button class="menu-button mobile-nav-hidden" onclick="showPage('agency', this)">
+            Dashboard Agency
+          </button>
+
+          <button class="menu-button mobile-nav-hidden" onclick="showPage('receivable-collection', this)">
+            Piutang & Collection
+          </button>
+        </div>
+
+        <div class="sidebar-group">
+          <div class="sidebar-group-title">Laporan</div>
+
+          <button class="menu-button mobile-nav-hidden" onclick="showPage('laporan-transaksi', this)">
+            Laporan Transaksi
+          </button>
+        </div>
+
+        <div class="sidebar-group">
+          <div class="sidebar-group-title">Detail Data</div>
+
+          <button class="menu-button mobile-nav-hidden" onclick="showPage('detail-transaksi', this)">
+            Detail Transaksi
+          </button>
+
+          <button class="menu-button mobile-nav-main" data-mobile-label="Detail" onclick="showPage('detail-kavling', this)">
+            Detail Kavling
+          </button>
+
+          <button class="menu-button mobile-nav-hidden" onclick="showPage('detail-buyer', this)">
+            Detail Buyer
+          </button>
+        </div>
+
+        <div class="sidebar-group">
+          <div class="sidebar-group-title">Area CRUD / Operasional</div>
+
+          <button class="menu-button mobile-nav-hidden" onclick="showPage('kavling', this)">
+            Master Kavling
+          </button>
+
+          <button class="menu-button mobile-nav-main" data-mobile-label="Input" onclick="showPage('transaksi', this)">
+            Input Transaksi
+          </button>
+
+          <button class="menu-button mobile-nav-main" data-mobile-label="Bayar" onclick="showPage('upgrade-transaksi', this)">
+            Tambah Pembayaran
+          </button>
+
+          <button class="menu-button mobile-nav-hidden" onclick="showPage('revisi-harga-deal', this)">
+            Revisi Harga Deal
+          </button>
+
+          <button class="menu-button mobile-nav-main" data-mobile-label="Finance" onclick="showPage('finance-validation', this)">
+            Validasi Finance
+          </button>
+
+          <button class="menu-button mobile-nav-main" data-mobile-label="More" onclick="showPage('refund', this)">
+            Void / Refund & Mutasi
+          </button>
+        </div>
+      </nav>
+    </aside>
+
+<!-- MOBILE BOTTOM NAV -->
+    <div class="mobile-bottom-nav" aria-label="Mobile navigation">
+      <button type="button" class="mobile-bottom-button active" onclick="showMobilePage('dashboard', this)">
+        <span class="mobile-bottom-icon">⌂</span>
+        <span>Home</span>
+      </button>
+
+      <button type="button" class="mobile-bottom-button" onclick="showMobilePage('transaksi', this)">
+        <span class="mobile-bottom-icon">＋</span>
+        <span>Input</span>
+      </button>
+
+      <button type="button" class="mobile-bottom-button" onclick="showMobilePage('upgrade-transaksi', this)">
+        <span class="mobile-bottom-icon">▣</span>
+        <span>Bayar</span>
+      </button>
+
+      <button type="button" class="mobile-bottom-button" onclick="showMobilePage('detail-kavling', this)">
+        <span class="mobile-bottom-icon">◇</span>
+        <span>Detail</span>
+      </button>
+
+      <button type="button" class="mobile-bottom-button" onclick="showMobilePage('finance-validation', this)">
+        <span class="mobile-bottom-icon">﹩</span>
+        <span>Finance</span>
+      </button>
+
+      <button type="button" class="mobile-bottom-button" onclick="openMobileMoreMenu(this)">
+        <span class="mobile-bottom-icon">•••</span>
+        <span>More</span>
+      </button>
+    </div>
+
+    <!-- MOBILE MORE MENU SHEET -->
+    <div id="mobileMoreSheet" class="mobile-more-sheet hidden" aria-hidden="true">
+      <div class="mobile-more-backdrop" onclick="closeMobileMoreMenu()"></div>
+
+      <div class="mobile-more-panel">
+        <div class="mobile-more-handle"></div>
+
+        <div class="mobile-more-head">
+          <div>
+            <div class="mobile-more-title">Menu Lainnya</div>
+            <div class="mobile-more-subtitle">Akses fitur lengkap Sistem Admin THR.</div>
+          </div>
+
+          <button type="button" class="mobile-more-close" onclick="closeMobileMoreMenu()">×</button>
+        </div>
+
+        <div class="mobile-more-grid">
+          <button type="button" class="mobile-more-item" onclick="goMobileMorePage('dashboard-manager')">
+            <span class="mobile-more-icon">📊</span>
+            <span>
+              <strong>Dashboard Manager</strong>
+              <small>Ringkasan owner & managerial</small>
+            </span>
+          </button>
+
+          <button type="button" class="mobile-more-item" onclick="goMobileMorePage('agency')">
+            <span class="mobile-more-icon">🏢</span>
+            <span>
+              <strong>Dashboard Agency</strong>
+              <small>Performa agency & buyer</small>
+            </span>
+          </button>
+
+          <button type="button" class="mobile-more-item" onclick="goMobileMorePage('receivable-collection')">
+            <span class="mobile-more-icon">◎</span>
+            <span>
+              <strong>Piutang & Collection</strong>
+              <small>Ranking penagihan agency</small>
+            </span>
+          </button>
+
+          <button type="button" class="mobile-more-item" onclick="goMobileMorePage('laporan-transaksi')">
+            <span class="mobile-more-icon">📄</span>
+            <span>
+              <strong>Laporan Transaksi</strong>
+              <small>Audit, export, dan riwayat</small>
+            </span>
+          </button>
+
+          <button type="button" class="mobile-more-item" onclick="goMobileMorePage('kavling')">
+            <span class="mobile-more-icon">🏘️</span>
+            <span>
+              <strong>Master Kavling</strong>
+              <small>Data unit dan status kavling</small>
+            </span>
+          </button>
+
+          <button type="button" class="mobile-more-item" onclick="goMobileMorePage('detail-transaksi')">
+            <span class="mobile-more-icon">🧾</span>
+            <span>
+              <strong>Detail Transaksi</strong>
+              <small>Riwayat pembayaran buyer</small>
+            </span>
+          </button>
+
+          <button type="button" class="mobile-more-item" onclick="goMobileMorePage('detail-buyer')">
+            <span class="mobile-more-icon">👤</span>
+            <span>
+              <strong>Detail Buyer</strong>
+              <small>Buyer dan multi kavling</small>
+            </span>
+          </button>
+
+          <button type="button" class="mobile-more-item" onclick="goMobileMorePage('revisi-harga-deal')">
+            <span class="mobile-more-icon">💰</span>
+            <span>
+              <strong>Revisi Harga Deal</strong>
+              <small>Koreksi harga dan fee final</small>
+            </span>
+          </button>
+
+          <button type="button" class="mobile-more-item danger" onclick="goMobileMorePage('refund')">
+            <span class="mobile-more-icon">↩️</span>
+            <span>
+              <strong>Refund / Mutasi</strong>
+              <small>Void, refund, dan pindah unit</small>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <main class="main">
+
+      <!-- R5A TOAST SYSTEM -->
+      <div id="appToastTHS" class="app-toast-ths hidden" role="status" aria-live="polite">
+        <div class="app-toast-icon-ths" id="appToastIconTHS">✓</div>
+        <div class="app-toast-content-ths">
+          <div class="app-toast-title-ths" id="appToastTitleTHS">Berhasil</div>
+          <div class="app-toast-message-ths" id="appToastMessageTHS">Aksi berhasil diproses.</div>
+        </div>
+        <button type="button" class="app-toast-close-ths" onclick="hideToastTHS()">×</button>
+      </div>
+
+      <!-- MOBILE PAGE HEADER / ADAPTIVE HEADER -->
+      <div id="mobilePageHeader" class="mobile-page-header hidden">
+        <button type="button" class="mobile-page-back" onclick="goMobileHomeTHS()">
+          ‹
+        </button>
+
+        <div class="mobile-page-title-wrap">
+          <div id="mobilePageEyebrow" class="mobile-page-eyebrow">SISTEM ADMIN THR</div>
+          <h2 id="mobilePageTitle" class="mobile-page-title">Dashboard THS</h2>
+          <div id="mobilePageSubtitle" class="mobile-page-subtitle">
+            Monitoring kavling, status unit, dan ringkasan awal.
+          </div>
+        </div>
+
+        <button type="button" class="mobile-page-action" onclick="refreshCurrentMobilePageTHS()">
+          ↻
+        </button>
+      </div>
+
+    <div class="page-header desktop-premium-header-ths">
+      <div class="desktop-header-left-ths">
+        <div class="desktop-header-eyebrow-ths">
+          <span class="desktop-header-dot-ths"></span>
+          SISTEM ADMIN THR
+        </div>
+
+        <h1 class="page-title desktop-header-title-ths">
+          The Hanami Rivera
+        </h1>
+
+        <div class="page-subtitle desktop-header-subtitle-ths">
+          Operational dashboard untuk monitoring kavling, transaksi, finance, agency, dan laporan managerial.
+        </div>
+
+        <div class="desktop-header-meta-row-ths">
+          <span>Operator Panel MVP</span>
+          <span>Data Google Sheets</span>
+          <span>Apps Script Web App</span>
+        </div>
+      </div>
+
+      <div class="desktop-header-right-ths">
+        <div class="desktop-header-status-ths">
+          <span class="desktop-header-status-dot-ths"></span>
+          <div>
+            <strong>Online</strong>
+            <small>Data siap diperbarui</small>
+          </div>
+        </div>
+
+        <div class="desktop-header-action-row-ths">
+          <button class="refresh-button desktop-header-button-ths primary" onclick="loadData()">
+            ↻ Refresh Data
+          </button>
+
+          <!-- <button class="refresh-button desktop-header-button-ths secondary" onclick="forceMobileMode()">
+            Mobile Preview
+          </button> -->
+        </div>
+      </div>
+    </div>
+
+
+
+      <div id="loading" class="loading">Memuat data dari Google Sheets...</div>
+
+      <section id="page-dashboard" class="page">
+
+      <!-- =========================================================
+          R1B - MOBILE HOME OPERATOR
+          Tempel DI DALAM:
+          <section id="page-dashboard" class="page">
+          tepat sebelum <div class="cards">
+          ========================================================= -->
+
+      <div class="ths-mobile-home" aria-label="Mobile Home Operator">
+        <div class="mhome-top-card">
+          <div class="mhome-greeting">
+            <div class="mhome-eyebrow">Operator Workspace</div>
+            <div class="mhome-title">SISTEM ADMIN THR</div>
+            <div class="mhome-subtitle">Cari, input, bayar, validasi, dan cek kavling dari satu layar.</div>
+          </div>
+
+          <button type="button" class="mhome-refresh" onclick="refreshMobileHomeOperator()">
+            Refresh
+          </button>
+        </div>
+
+        <div class="mhome-search-wrap">
+          <span class="mhome-search-icon">⌕</span>
+          <input
+            id="mobileHomeSearch"
+            class="mhome-search noPad"
+            type="search"
+            placeholder="Cari kavling / buyer / transaksi..."
+            oninput="handleMobileHomeSearch()"
+          >
+        </div>
+
+        <div id="mobileHomeSearchResults" class="mhome-search-results hidden"></div>
+
+        <div class="mhome-section-head">
+          <div>
+            <div class="mhome-section-title">Ringkasan Hari Ini</div>
+            <div class="mhome-section-sub">Status kavling dan transaksi utama.</div>
+          </div>
+          <span class="mhome-date-pill" id="mobileHomeDate">Hari ini</span>
+        </div>
+
+        <div class="mhome-kpi-grid">
+          <div class="mhome-kpi-card accent-orange">
+            <div class="mhome-kpi-label">BF</div>
+            <div class="mhome-kpi-value" id="mobileKpiBF">-</div>
+            <div class="mhome-kpi-caption">Unit</div>
+          </div>
+
+          <div class="mhome-kpi-card accent-blue">
+            <div class="mhome-kpi-label">DP</div>
+            <div class="mhome-kpi-value" id="mobileKpiDP">-</div>
+            <div class="mhome-kpi-caption">Unit</div>
+          </div>
+
+          <div class="mhome-kpi-card accent-green">
+            <div class="mhome-kpi-label">Lunas</div>
+            <div class="mhome-kpi-value" id="mobileKpiLunas">-</div>
+            <div class="mhome-kpi-caption">Unit</div>
+          </div>
+
+          <div class="mhome-kpi-card accent-gold">
+            <div class="mhome-kpi-label">Available</div>
+            <div class="mhome-kpi-value" id="mobileKpiAvailable">-</div>
+            <div class="mhome-kpi-caption">Unit</div>
+          </div>
+        </div>
+
+        <div class="mhome-money-card">
+          <div>
+            <div class="mhome-money-label">Total Unit</div>
+            <div class="mhome-money-value" id="mobileKpiTotalUnit">-</div>
+          </div>
+          <div class="mhome-money-divider"></div>
+          <div>
+            <div class="mhome-money-label">Luas Jual</div>
+            <div class="mhome-money-value small" id="mobileKpiLuas">-</div>
+          </div>
+        </div>
+
+        <div class="mhome-section-head mhome-action-head">
+          <div>
+            <div class="mhome-section-title">Aksi Cepat</div>
+            <div class="mhome-section-sub">Shortcut kerja harian operator.</div>
+          </div>
+        </div>
+
+        <div class="mhome-action-grid">
+          <button type="button" class="mhome-action-card" onclick="goMobileAction('transaksi')">
+            <span class="mhome-action-icon green">＋</span>
+            <span class="mhome-action-title">Input</span>
+            <span class="mhome-action-sub">Transaksi baru</span>
+          </button>
+
+          <button type="button" class="mhome-action-card" onclick="goMobileAction('upgrade-transaksi')">
+            <span class="mhome-action-icon blue">▣</span>
+            <span class="mhome-action-title">Bayar</span>
+            <span class="mhome-action-sub">Tambah pembayaran</span>
+          </button>
+
+          <button type="button" class="mhome-action-card" onclick="goMobileAction('finance-validation')">
+            <span class="mhome-action-icon gold">盾</span>
+            <span class="mhome-action-title">Finance</span>
+            <span class="mhome-action-sub">Validasi masuk</span>
+          </button>
+
+          <button type="button" class="mhome-action-card" onclick="goMobileAction('detail-kavling')">
+            <span class="mhome-action-icon purple">◇</span>
+            <span class="mhome-action-title">Detail</span>
+            <span class="mhome-action-sub">Cek kavling</span>
+          </button>
+        </div>
+
+        <div class="mhome-section-head">
+          <div>
+            <div class="mhome-section-title">Transaksi Terbaru</div>
+            <div class="mhome-section-sub">Aktivitas terakhir yang tercatat.</div>
+          </div>
+          <button type="button" class="mhome-link-button" onclick="goMobileAction('detail-transaksi')">Lihat</button>
+        </div>
+
+        <div id="mobileRecentTransactions" class="mhome-recent-list">
+          <div class="mhome-empty">Memuat transaksi terbaru...</div>
+        </div>
+      </div>
+
+
+        <div class="cards">
+          <div class="card">
+            <div class="card-label">Total Unit</div>
+            <div class="card-value" id="totalUnit">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Available</div>
+            <div class="card-value" id="available">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">BF</div>
+            <div class="card-value" id="bf">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">DP</div>
+            <div class="card-value" id="dp">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Lunas</div>
+            <div class="card-value" id="lunas">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Hold</div>
+            <div class="card-value" id="hold">-</div>
+          </div>
+
+          <div class="card">
+            <!-- <div class="card-label">Total Luas Jual</div> -->
+            <div class="card-label">Luas Jual</div>
+            <div class="card-value" id="totalLuas">-</div>
+          </div>
+
+          <div class="card">
+            <!-- <div class="card-label">Rata-rata Luas</div> -->
+            <div class="card-label">Rata-rata</div>
+            <div class="card-value" id="rataLuas">-</div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Rekap Per Type</div>
+          <div class="type-grid">
+            <div class="type-item">
+              <div class="type-name">Diamond</div>
+              <div class="type-value" id="typeDiamond">-</div>
+            </div>
+
+            <div class="type-item">
+              <div class="type-name">Gold</div>
+              <div class="type-value" id="typeGold">-</div>
+            </div>
+
+            <div class="type-item">
+              <div class="type-name">Silver</div>
+              <div class="type-value" id="typeSilver">-</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGES DASHBOARD MANAGER V2 -->
+      <section id="page-dashboard-manager" class="page hidden">
+        <!-- STAGE 2B.2A — MANAGERIAL EXPORT TOOLBAR V2 -->
+        <div class="section manager-toolbar-v2-ths">
+          <div class="manager-toolbar-head-v2-ths">
+            <div>
+              <div class="manager-toolbar-eyebrow-v2-ths">Managerial Workspace</div>
+              <div class="section-title">Dashboard Manager / Owner</div>
+              <div class="muted">
+                Current portfolio, arus kas periode, status Finance, performa agency,
+                rekening developer, dan seluruh export memakai Shared Managerial Engine yang sama.
+              </div>
+            </div>
+
+            <div class="manager-toolbar-version-v2-ths">
+              <strong>Shared Engine</strong>
+              <span>V2.0.2 · PDF V2.2.1 · XLS V1</span>
+            </div>
+          </div>
+
+          <div class="manager-toolbar-controls-v2-ths">
+            <div class="manager-filter-grid-v2-ths">
+              <label class="manager-filter-field-v2-ths">
+                <span>Periode Arus Kas</span>
+                <select id="managerDateFilter" onchange="onManagerDateFilterChange()">
+                  <option value="all">Semua Data</option>
+                  <option value="today">Hari Ini</option>
+                  <option value="yesterday">Kemarin</option>
+                  <option value="last7">7 Hari Terakhir</option>
+                  <option value="last30">30 Hari Terakhir</option>
+                  <option value="lastMonth">Bulan Lalu</option>
+                  <option value="custom">Custom Tanggal</option>
+                </select>
+              </label>
+
+              <label id="managerStartDateField" class="manager-filter-field-v2-ths manager-date-field-v2-ths hidden">
+                <span>Tanggal Awal</span>
+                <input
+                  id="managerStartDate"
+                  type="date"
+                  class="manager-custom-date"
+                  onchange="onManagerCustomDateChangeV2THS()"
+                >
+              </label>
+
+              <label id="managerEndDateField" class="manager-filter-field-v2-ths manager-date-field-v2-ths hidden">
+                <span>Tanggal Akhir</span>
+                <input
+                  id="managerEndDate"
+                  type="date"
+                  class="manager-custom-date"
+                  onchange="onManagerCustomDateChangeV2THS()"
+                >
+              </label>
+            </div>
+
+            <div class="manager-action-row-v2-ths">
+              <button
+                id="btnRefreshManagerDashboardV2"
+                type="button"
+                class="manager-refresh-button-v2-ths"
+                onclick="loadManagerDashboard()"
+              >
+                <span aria-hidden="true">↻</span>
+                <span>Refresh Dashboard</span>
+              </button>
+
+              <div class="manager-export-menu-wrap-v2-ths">
+                <button
+                  id="btnManagerialExportMenuV2"
+                  type="button"
+                  class="manager-export-button-v2-ths"
+                  onclick="toggleManagerialExportMenuV2THS(event)"
+                  aria-busy="false"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="managerExportMenuV2"
+                >
+                  <span class="manager-export-icon-v2-ths" aria-hidden="true">⇩</span>
+                  <span class="manager-export-label-v2-ths">Export Data</span>
+                  <span class="manager-export-caret-v2-ths" aria-hidden="true">⌄</span>
+                  <span class="manager-export-spinner-v2-ths" aria-hidden="true"></span>
+                </button>
+
+                <div
+                  id="managerExportMenuV2"
+                  class="manager-export-menu-v2-ths hidden"
+                  role="menu"
+                  aria-label="Pilihan export managerial"
+                >
+                  <button
+                    type="button"
+                    class="manager-export-option-v2-ths"
+                    data-export-available="true"
+                    onclick="startManagerialExportV2THS('pdf')"
+                    role="menuitem"
+                  >
+                    <span class="manager-export-option-icon-v2-ths pdf">PDF</span>
+                    <span class="manager-export-option-copy-v2-ths">
+                      <strong>Executive PDF</strong>
+                      <small>Laporan presentasi V2.2.1 siap dibagikan.</small>
+                    </span>
+                    <span class="manager-export-option-badge-v2-ths ready">Aktif</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="manager-export-option-v2-ths"
+                    data-export-available="true"
+                    onclick="startManagerialExportV2THS('spreadsheet')"
+                    role="menuitem"
+                  >
+                    <span class="manager-export-option-icon-v2-ths sheet">XLS</span>
+                    <span class="manager-export-option-copy-v2-ths">
+                      <strong>Google Spreadsheet</strong>
+                      <small>Workbook audit dengan 9 sheet managerial.</small>
+                    </span>
+                    <span class="manager-export-option-badge-v2-ths ready">Aktif</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="manager-export-option-v2-ths pending"
+                    data-export-available="false"
+                    disabled
+                    role="menuitem"
+                    aria-disabled="true"
+                    title="Backend CSV Package akan dipasang pada Stage 2D.3."
+                  >
+                    <span class="manager-export-option-icon-v2-ths csv">CSV</span>
+                    <span class="manager-export-option-copy-v2-ths">
+                      <strong>CSV Package</strong>
+                      <small>ZIP berisi 9 CSV untuk Excel dan Power Query.</small>
+                    </span>
+                    <span class="manager-export-option-badge-v2-ths pending">2D.3</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            id="managerExportStatusV2"
+            class="manager-export-status-v2-ths hidden"
+            role="status"
+            aria-live="polite"
+          >
+            <div id="managerExportStatusIconV2" class="manager-export-status-icon-v2-ths">✓</div>
+
+            <div class="manager-export-status-content-v2-ths">
+              <strong id="managerExportStatusTitleV2">Export berhasil dibuat</strong>
+              <span id="managerExportStatusMessageV2">File managerial siap dibuka.</span>
+              <small id="managerExportStatusMetaV2"></small>
+            </div>
+
+            <div class="manager-export-status-actions-v2-ths">
+              <a
+                id="managerExportOpenFileV2"
+                class="manager-export-link-v2-ths primary hidden"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+              >Buka File</a>
+
+              <a
+                id="managerExportOpenFolderV2"
+                class="manager-export-link-v2-ths secondary hidden"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+              >Buka Folder</a>
+
+              <button
+                type="button"
+                class="manager-export-dismiss-v2-ths"
+                onclick="resetManagerialExportStatusV2THS()"
+                aria-label="Tutup status export"
+              >×</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="managerDashboardLoading" class="loading hidden">Memuat Dashboard Manager V2...</div>
+        <div id="managerPeriodInfo" class="manager-period-info-v2-ths"></div>
+
+        <!-- CURRENT PORTFOLIO -->
+        <div class="manager-section-heading-v2-ths">
+          <div>
+            <div class="manager-chart-kicker-ths">Current Portfolio</div>
+            <div class="section-title">Posisi Portfolio Saat Ini</div>
+            <div class="manager-chart-sub-ths">
+              Snapshot unit aktif saat laporan dibuka; tidak dibatasi oleh filter tanggal arus kas.
+            </div>
+          </div>
+          <span class="manager-control-badge-v2-ths neutral">Current</span>
+        </div>
+
+        <div class="manager-kpi-premium-grid-ths">
+          <div class="manager-kpi-premium-card-ths estimate">
+            <div class="manager-kpi-top-ths">
+              <span>Estimasi Tagihan</span>
+              <em>Portfolio</em>
+            </div>
+            <strong id="mgrTotalHargaDeal">-</strong>
+            <small>Final resmi + Pricelist Adjusted untuk unit belum final.</small>
+          </div>
+
+          <div class="manager-kpi-premium-card-ths income">
+            <div class="manager-kpi-top-ths">
+              <span>Saldo Unit Saat Ini</span>
+              <em>Applied</em>
+            </div>
+            <strong id="mgrTotalUangMasuk">-</strong>
+            <small>Saldo Approved yang masih melekat pada unit aktif.</small>
+          </div>
+
+          <div class="manager-kpi-premium-card-ths remaining">
+            <div class="manager-kpi-top-ths">
+              <span>Sisa Estimasi</span>
+              <em>Outstanding</em>
+            </div>
+            <strong id="mgrTotalPiutang">-</strong>
+            <small>Estimasi tagihan dikurangi saldo unit yang sudah teralokasi.</small>
+          </div>
+
+          <div class="manager-kpi-premium-card-ths unit">
+            <div class="manager-kpi-top-ths">
+              <span>Unit Terjual Aktif</span>
+              <em>Kavling</em>
+            </div>
+            <strong id="mgrUnitTerjual">-</strong>
+            <small>Jumlah unit dengan saldo pembayaran aktif lebih dari nol.</small>
+          </div>
+        </div>
+
+        <!-- PERIOD CASH CONTROL -->
+        <div class="section manager-period-cash-section-v2-ths">
+          <div class="manager-control-head-v2-ths">
+            <div>
+              <div class="manager-chart-kicker-ths">Period Cash Control</div>
+              <div class="section-title">Arus Kas Periode</div>
+              <div class="manager-chart-sub-ths">
+                Cash-in dan cash-out riil mengikuti filter tanggal yang aktif. Mutasi unit tidak dihitung sebagai kas baru.
+              </div>
+            </div>
+            <span id="managerCashPeriodLabelV2" class="manager-control-badge-v2-ths period">Semua Data</span>
+          </div>
+
+          <div class="manager-period-kpi-grid-v2-ths">
+            <div class="manager-period-kpi-card-v2-ths gross">
+              <span>Gross Cash-In</span>
+              <strong id="mgrGrossCashInV2">-</strong>
+              <small id="mgrGrossCashMetaV2">-</small>
+            </div>
+
+            <div class="manager-period-kpi-card-v2-ths refund">
+              <span>Refund Keluar</span>
+              <strong id="mgrRefundOutV2">-</strong>
+              <small id="mgrRefundMetaV2">-</small>
+            </div>
+
+            <div class="manager-period-kpi-card-v2-ths net">
+              <span>Net Cash</span>
+              <strong id="mgrNetCashV2">-</strong>
+              <small id="mgrNetCashMetaV2">-</small>
+            </div>
+
+            <div class="manager-period-kpi-card-v2-ths pending">
+              <span>Pending Finance</span>
+              <strong id="mgrPendingAmountV2">-</strong>
+              <small id="mgrPendingMetaV2">-</small>
+            </div>
+          </div>
+
+          <div id="managerPeriodAuditMetaV2" class="manager-period-audit-grid-v2-ths"></div>
+        </div>
+
+        <!-- CHARTS -->
+        <div class="manager-chart-grid manager-chart-premium-grid-ths">
+          <div class="section manager-chart-section manager-chart-card-ths primary">
+            <div class="manager-chart-head-ths">
+              <div>
+                <div class="manager-chart-kicker-ths">Cashflow Trend</div>
+                <div class="section-title">Cash Movement Harian</div>
+                <div class="manager-chart-sub-ths">
+                  Gross cash-in, refund keluar, dan net cash berdasarkan tanggal kejadian.
+                </div>
+              </div>
+              <div class="manager-chart-badge-ths">Gross · Refund · Net</div>
+            </div>
+
+            <div class="chart-box manager-chart-box-ths">
+              <canvas id="chartDailyPayment"></canvas>
+            </div>
+          </div>
+
+          <div class="section manager-chart-section manager-chart-card-ths status">
+            <div class="manager-chart-head-ths">
+              <div>
+                <div class="manager-chart-kicker-ths">Financial Composition</div>
+                <div class="section-title">Status Finance Unit</div>
+                <div class="manager-chart-sub-ths">
+                  Status dihitung dari saldo Approved terhadap estimasi/final tagihan.
+                </div>
+              </div>
+              <div class="manager-chart-badge-ths">Finance</div>
+            </div>
+
+            <div class="chart-box manager-chart-box-ths donut">
+              <canvas id="chartStatusUnit"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="section manager-chart-section manager-chart-card-ths wide">
+          <div class="manager-chart-head-ths">
+            <div>
+              <div class="manager-chart-kicker-ths">Agency Cash Movement</div>
+              <div class="section-title">Net Cash per Agency</div>
+              <div class="manager-chart-sub-ths">
+                Cash-in bruto dikurangi refund pada periode filter, bukan saldo portfolio aktif.
+              </div>
+            </div>
+            <div class="manager-chart-badge-ths">Top 10 Periode</div>
+          </div>
+
+          <div class="chart-box chart-box-wide manager-chart-box-ths wide">
+            <canvas id="chartAgencyPayment"></canvas>
+          </div>
+        </div>
+
+        <!-- FINANCIAL STATUS -->
+        <div class="section manager-status-premium-section-ths">
+          <div class="manager-status-head-ths">
+            <div>
+              <div class="manager-chart-kicker-ths">Financial Inventory Status</div>
+              <div class="section-title">Status Unit Berdasarkan Finance</div>
+              <div class="manager-chart-sub-ths">
+                Ringkasan status unit dari saldo Approved aktif, bukan hanya status pada Master Kavling.
+              </div>
+            </div>
+          </div>
+
+          <div class="manager-status-grid manager-status-premium-grid-ths">
+            <div class="manager-status-premium-card-ths available">
+              <div class="manager-status-icon-ths">A</div>
+              <div>
+                <div class="manager-mini-label">Available</div>
+                <div class="manager-mini-value" id="mgrAvailable">-</div>
+              </div>
+            </div>
+
+            <div class="manager-status-premium-card-ths bf">
+              <div class="manager-status-icon-ths">BF</div>
+              <div>
+                <div class="manager-mini-label">BF</div>
+                <div class="manager-mini-value" id="mgrBF">-</div>
+              </div>
+            </div>
+
+            <div class="manager-status-premium-card-ths dp">
+              <div class="manager-status-icon-ths">DP</div>
+              <div>
+                <div class="manager-mini-label">DP</div>
+                <div class="manager-mini-value" id="mgrDP">-</div>
+              </div>
+            </div>
+
+            <div class="manager-status-premium-card-ths lunas">
+              <div class="manager-status-icon-ths">L</div>
+              <div>
+                <div class="manager-mini-label">Lunas</div>
+                <div class="manager-mini-value" id="mgrLunas">-</div>
+              </div>
+            </div>
+
+            <div class="manager-status-premium-card-ths hold">
+              <div class="manager-status-icon-ths">H</div>
+              <div>
+                <div class="manager-mini-label">Hold</div>
+                <div class="manager-mini-value" id="mgrHold">-</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OPERATIONAL VS FINANCE -->
+        <div class="section manager-status-control-section-v2-ths">
+          <div class="manager-control-head-v2-ths">
+            <div>
+              <div class="manager-chart-kicker-ths">Operational Control</div>
+              <div class="section-title">Operational vs Finance</div>
+              <div class="manager-chart-sub-ths">
+                Membandingkan status Master Kavling dengan status hasil kalkulasi saldo Approved.
+              </div>
+            </div>
+            <span id="managerMismatchBadgeV2" class="manager-control-badge-v2-ths neutral">Memuat</span>
+          </div>
+
+          <div id="managerStatusComparisonV2" class="manager-status-comparison-grid-v2-ths"></div>
+          <div id="managerMismatchPanelV2" class="manager-mismatch-panel-v2-ths"></div>
+        </div>
+
+        <!-- AGENCY PERFORMANCE -->
+        <div class="section manager-table-section-v2-ths">
+          <div class="manager-control-head-v2-ths">
+            <div>
+              <div class="manager-chart-kicker-ths">Agency Performance</div>
+              <div class="section-title">Portfolio dan Arus Kas Agency</div>
+              <div class="manager-chart-sub-ths">
+                Memisahkan saldo portfolio aktif, gross cash-in, refund, net cash, dan pending pipeline.
+              </div>
+            </div>
+          </div>
+          <div id="managerAgencyTable"></div>
+        </div>
+
+        <!-- REKENING -->
+        <div class="section manager-table-section-v2-ths">
+          <div class="manager-control-head-v2-ths">
+            <div>
+              <div class="manager-chart-kicker-ths">Payment Channel</div>
+              <div class="section-title">Rekap Rekening Developer</div>
+              <div class="manager-chart-sub-ths">
+                Gross cash-in, refund keluar, dan net cash per rekening/metode pada periode filter.
+              </div>
+            </div>
+          </div>
+          <div id="managerRekeningTable"></div>
+        </div>
+
+        <!-- DATA QUALITY -->
+        <div class="section manager-data-quality-section-v2-ths">
+          <div class="manager-control-head-v2-ths">
+            <div>
+              <div class="manager-chart-kicker-ths">Data Governance</div>
+              <div class="section-title">Data Quality Control</div>
+              <div class="manager-chart-sub-ths">
+                Indikator cepat untuk mismatch, duplicate ID, harga kosong, saldo negatif, dan fallback mutasi.
+              </div>
+            </div>
+            <span id="managerDataQualityBadgeV2" class="manager-quality-badge-v2-ths neutral">Memuat</span>
+          </div>
+
+          <div id="managerDataQualityV2" class="manager-quality-grid-v2-ths"></div>
+        </div>
+      </section>
+
+      <!-- PAGES LAPORAN TRANSAKSI -->
+      <section id="page-laporan-transaksi" class="page hidden">
+        <div class="section">
+          <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+            <div>
+              <div class="section-title">Laporan Transaksi</div>
+              <div class="muted">
+                Laporan lengkap transaksi, pembayaran, validasi finance, void, refund, dan mutasi.
+              </div>
+            </div>
+
+            <!-- // ACTION BUTTON UNTUK LAPORAN  -->
+            <div class="laporan-action-row">
+              <button type="button" class="small-button secondary" onclick="setLaporanViewMode('card')">
+                Mode Card
+              </button>
+
+              <button type="button" class="small-button secondary" onclick="setLaporanViewMode('table')">
+                Mode Tabel
+              </button>
+
+              <button type="button" class="small-button" onclick="exportLaporanTransaksiCsv()">
+                Export CSV
+              </button>
+
+              <button type="button" class="small-button" onclick="exportLaporanTransaksiPdf()">
+                Export PDF
+              </button>
+
+              <button class="refresh-button" onclick="loadLaporanTransaksi()">
+                Refresh Laporan
+              </button>
+            </div>
+          </div>
+
+          <div id="laporanTransaksiAlert" class="alert hidden"></div>
+
+          <div class="laporan-filter-grid" style="margin-top:16px;">
+            <div class="form-field">
+              <label>Tanggal Awal</label>
+              <input id="laporanStartDate" type="date" onchange="loadLaporanTransaksi()">
+            </div>
+
+            <div class="form-field">
+              <label>Tanggal Akhir</label>
+              <input id="laporanEndDate" type="date" onchange="loadLaporanTransaksi()">
+            </div>
+
+            <div class="form-field">
+              <label>Jenis Laporan</label>
+              <select id="laporanJenisFilter" onchange="onLaporanJenisFilterChange()">
+                <option value="audit">Semua / Audit Lengkap</option>
+                <option value="uang_masuk_approved">Uang Masuk Aktif Approved</option>
+                <option value="uang_masuk_aktif">Uang Masuk Semua Aktif</option>
+                <option value="pending">Pending Finance</option>
+                <option value="rejected">Rejected Finance</option>
+                <option value="void">Void</option>
+                <option value="refund">Refund</option>
+                <option value="mutasi">Mutasi</option>
+                <option value="closed">Closed / Riwayat Tertutup</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Status Transaksi</label>
+              <select id="laporanStatusTransaksi" onchange="renderLaporanTransaksi()">
+                <option value="">Semua Status</option>
+                <option value="Aktif">Aktif</option>
+                <option value="Closed - Mutasi">Closed - Mutasi</option>
+                <option value="Closed - Refund Total">Closed - Refund Total</option>
+                <option value="Void - Error">Void - Error</option>
+                <option value="Void - Test">Void - Test</option>
+                <option value="Void - Duplicate">Void - Duplicate</option>
+                <option value="Void - Lainnya">Void - Lainnya</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Validasi Finance</label>
+              <select id="laporanValidasiFinance" onchange="renderLaporanTransaksi()">
+                <option value="">Semua Validasi</option>
+                <option value="Pending">Pending</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+
+            <div class="form-field full">
+              <label>Search</label>
+              <input
+                id="laporanSearchInput"
+                type="text"
+                placeholder="Cari buyer, NIK, kavling, agency, marketing, rekening, metode, catatan..."
+                oninput="renderLaporanTransaksi()"
+              >
+            </div>
+
+            <div id="laporanJenisInfo" class="muted" style="margin-top:10px;"></div>
+          </div>
+        </div>
+
+        <!-- <div class="cards laporan-kpi-cards">
+          <div class="card">
+            <div class="card-label">Total Transaksi</div>
+            <div class="card-value" id="laporanTotalTransaksi">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Total Nominal</div>
+            <div class="card-value" id="laporanTotalNominal">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Total Approved</div>
+            <div class="card-value" id="laporanTotalApproved">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Total Pending</div>
+            <div class="card-value" id="laporanTotalPending">-</div>
+          </div>
+        </div> -->
+
+        <div class="cards laporan-kpi-cards">
+          <div class="card">
+            <div class="card-label" id="laporanKpiLabelTotalRows">Total Baris</div>
+            <div class="card-value" id="laporanTotalTransaksi">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label" id="laporanKpiLabelTotalNominal">Total Nominal Audit</div>
+            <div class="card-value" id="laporanTotalNominal">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label" id="laporanKpiLabelApproved">Uang Masuk Real</div>
+            <div class="card-value" id="laporanTotalApproved">-</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label" id="laporanKpiLabelPending">Pending Finance</div>
+            <div class="card-value" id="laporanTotalPending">-</div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div id="laporanTransaksiCount" class="muted" style="margin-bottom:12px;"></div>
+          <div id="laporanTransaksiTable"></div>
+        </div>
+      </section>
+
+      <!-- PAGES AGENCY -->
+      <section id="page-agency" class="page hidden">
+
+        <!-- STAGE 2E.1C.1A — AGENCY CONTROL WORKSPACE -->
+        <div class="section agency-control-workspace-ths">
+          <div class="agency-control-head-ths">
+            <div class="agency-control-copy-ths">
+              <div class="agency-section-eyebrow-ths">Agency Performance Workspace</div>
+              <div class="section-title">Data & Filter Agency</div>
+              <div class="muted">
+                Atur scope data, cari agency atau buyer, lalu buka detail agency tanpa kehilangan konteks ranking.
+              </div>
+            </div>
+
+            <div class="agency-control-status-ths">
+              <span class="agency-control-status-dot-ths"></span>
+              <div>
+                <strong id="agencyDataStatusTHS">Data Agency</strong>
+                <small id="agencyDataStatusMetaTHS">Siap diperbarui</small>
+              </div>
+            </div>
+          </div>
+
+          <div id="agencyAlert" class="alert hidden"></div>
+
+          <div class="agency-filter-grid-ths">
+            <label class="agency-filter-field-ths agency-filter-search-ths">
+              <span>Search Agency / Buyer / Marketing</span>
+              <div class="agency-input-icon-wrap-ths">
+                <span class="agency-input-icon-ths" aria-hidden="true">⌕</span>
+                <input
+                  id="agencySearchInput"
+                  type="search"
+                  placeholder="Cari agency, buyer, atau marketing..."
+                  oninput="handleAgencySearchInputTHS()"
+                >
+              </div>
+            </label>
+
+            <label class="agency-filter-field-ths">
+              <span>Pilih Agency</span>
+              <select id="agencySelect" onchange="renderAgencyDetail()">
+                <option value="">Memuat agency...</option>
+              </select>
+            </label>
+
+            <label class="agency-filter-field-ths">
+              <span>Basis Data</span>
+              <select id="agencyBasisFilter" onchange="loadAgencyData()">
+                <option value="approved">Aktif Approved</option>
+                <option value="aktif">Semua Aktif</option>
+                <option value="pending">Pending Finance</option>
+              </select>
+            </label>
+
+            <label class="agency-filter-field-ths">
+              <span>Periode Klasemen</span>
+              <select id="agencyPeriodFilter" onchange="onAgencyPeriodChange()">
+                <option value="all">Semua Data</option>
+                <option value="today">Hari Ini</option>
+                <option value="yesterday">Kemarin</option>
+                <option value="last7">7 Hari Terakhir</option>
+                <option value="last30">30 Hari Terakhir</option>
+                <option value="lastMonth">Bulan Lalu</option>
+                <option value="custom">Custom Tanggal</option>
+              </select>
+            </label>
+
+            <label class="agency-filter-field-ths agency-custom-date hidden">
+              <span>Tanggal Awal</span>
+              <input id="agencyStartDate" type="date" onchange="loadAgencyData()">
+            </label>
+
+            <label class="agency-filter-field-ths agency-custom-date hidden">
+              <span>Tanggal Akhir</span>
+              <input id="agencyEndDate" type="date" onchange="loadAgencyData()">
+            </label>
+          </div>
+
+          <div class="agency-filter-footer-ths">
+            <div class="agency-filter-context-ths">
+              <span>Scope halaman</span>
+              <strong id="agencyFilterContextTHS">Semua Data · Aktif Approved</strong>
+              <small id="agencyFilterSearchContextTHS">Tanpa filter pencarian</small>
+            </div>
+
+            <button
+              id="agencyRefreshButtonTHS"
+              type="button"
+              class="agency-refresh-button-ths"
+              onclick="loadAgencyData()"
+            >
+              <span aria-hidden="true">↻</span>
+              <span>Refresh Agency</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- STAGE 2E.1C.1A — ALL AGENCY EXECUTIVE OVERVIEW -->
+        <div class="section agency-overview-workspace-ths">
+          <div class="agency-overview-head-ths">
+            <div>
+              <div class="agency-section-eyebrow-ths">Executive Agency Overview</div>
+              <div class="section-title">Ringkasan Semua Agency</div>
+              <div id="agencyPeriodInfo" class="muted agency-overview-period-ths">
+                Periode: Semua Data · Basis: Aktif Approved
+              </div>
+            </div>
+
+            <div class="agency-overview-count-badge-ths">
+              <strong id="agencySummaryCountTHS">0</strong>
+              <span>Agency tampil</span>
+            </div>
+          </div>
+
+          <div id="agencyOverviewCardsTHS" class="agency-overview-grid-ths">
+            <div class="agency-overview-card-ths skeleton">Memuat ringkasan agency...</div>
+          </div>
+
+          <div class="agency-summary-toolbar-ths">
+            <label class="agency-summary-sort-ths">
+              <span>Urutkan klasemen</span>
+              <select id="agencySortMode" onchange="renderAgencySummaryTable()">
+                <option value="hargaDeal">Total Harga Deal</option>
+                <option value="luas">Total Luas Terjual</option>
+                <option value="kavling">Jumlah Kavling</option>
+                <option value="buyer">Jumlah Buyer</option>
+                <option value="uangMasuk">Uang Masuk Approved</option>
+                <option value="sisaBayar">Sisa Bayar Terbesar</option>
+                <option value="fee">Total Fee Agency</option>
+              </select>
+            </label>
+
+            <div class="agency-view-switch-ths" role="group" aria-label="Mode tampilan tabel agency">
+              <button
+                id="agencyModeCompactButtonTHS"
+                type="button"
+                class="agency-view-button-ths active"
+                onclick="setAgencyTableMode('compact')"
+                aria-pressed="true"
+              >
+                <span aria-hidden="true">▦</span>
+                Ringkas
+              </button>
+
+              <button
+                id="agencyModeFullButtonTHS"
+                type="button"
+                class="agency-view-button-ths"
+                onclick="setAgencyTableMode('full')"
+                aria-pressed="false"
+              >
+                <span aria-hidden="true">☷</span>
+                Full Informasi
+              </button>
+            </div>
+
+            <div class="agency-summary-toolbar-meta-ths">
+              <span id="agencyCurrentSortLabelTHS">Ranking: Total Harga Deal</span>
+              <small>Klik baris agency untuk membuka detail buyer.</small>
+            </div>
+          </div>
+
+          <div id="agencySummaryTable" class="agency-summary-stage-ths">
+            <div class="loading">Memuat ringkasan semua agency...</div>
+          </div>
+        </div>
+
+
+
+        <!-- STAGE 2E.1C.1A — SELECTED AGENCY DETAIL -->
+        <div id="agencySelectedWorkspaceTHS" class="agency-selected-workspace-ths is-empty">
+          <div class="agency-selected-head-ths">
+            <div>
+              <div class="agency-section-eyebrow-ths">Selected Agency Detail</div>
+              <div class="section-title" id="agencySelectedTitleTHS">Pilih Agency</div>
+              <div id="agencySelectedMetaTHS" class="muted">
+                Pilih agency dari dropdown atau tabel untuk melihat buyer, kavling, progress pembayaran, dan fee.
+              </div>
+            </div>
+
+            <div class="agency-selected-progress-ths">
+              <span>Progress Pembayaran</span>
+              <strong id="agencySelectedProgressValueTHS">-</strong>
+              <div class="agency-selected-progress-track-ths">
+                <div id="agencySelectedProgressBarTHS" style="width:0%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cards agency-kpi-cards hidden" id="agencyKpiCards">
+            <div class="card agency-detail-kpi-ths accent-blue">
+              <div class="card-label">Jumlah Buyer</div>
+              <div class="card-value" id="agencyTotalBuyer">-</div>
+            </div>
+
+            <div class="card agency-detail-kpi-ths accent-purple">
+              <div class="card-label">Kavling Aktif</div>
+              <div class="card-value" id="agencyTotalKavling">-</div>
+            </div>
+
+            <div class="card agency-detail-kpi-ths accent-gold">
+              <div class="card-label">Estimasi Tagihan</div>
+              <div class="card-value" id="agencyTotalHargaDeal">-</div>
+            </div>
+
+            <div class="card agency-detail-kpi-ths accent-green">
+              <div class="card-label">Uang Masuk Approved</div>
+              <div class="card-value" id="agencyTotalUangMasuk">-</div>
+            </div>
+
+            <div class="card agency-detail-kpi-ths accent-orange">
+              <div class="card-label">Sisa Estimasi</div>
+              <div class="card-value" id="agencyTotalSisaBayar">-</div>
+            </div>
+
+            <div class="card agency-detail-kpi-ths accent-navy">
+              <div class="card-label">Total Fee Agency</div>
+              <div class="card-value" id="agencyEstimasiFee">-</div>
+            </div>
+          </div>
+
+          <div class="agency-fee-note-ths">
+            <span class="agency-fee-note-icon-ths" aria-hidden="true">i</span>
+            <div id="agencyFeeInfoLegacy">
+              Fee Agency Final hanya resmi untuk kavling dengan status harga deal Final SPK, Revisi Deal, atau Locked. Kavling BF masih berstatus belum final.
+            </div>
+          </div>
+
+          <div class="agency-buyer-workspace-ths">
+            <div class="agency-buyer-workspace-head-ths">
+              <div>
+                <div class="agency-section-eyebrow-ths">Buyer Portfolio</div>
+                <div class="section-title">Daftar Buyer dari Agency</div>
+              </div>
+              <span id="agencySelectedBuyerCountTHS" class="agency-buyer-count-ths">0 Buyer</span>
+            </div>
+
+            <div id="agencyBuyerList">
+              <div class="empty">
+                Pilih agency terlebih dahulu untuk melihat KPI dan daftar buyer.
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- STAGE 2E.1C — AGENCY RANKING & JPG EXPORT WORKSPACE -->
+        <div class="section agency-ranking-workspace-v2-ths">
+          <div class="agency-ranking-workspace-head-v2-ths">
+            <div>
+              <div class="agency-ranking-eyebrow-v2-ths">Agency Ranking Engine V2</div>
+              <div class="section-title">Klasemen Agency & Export JPG</div>
+              <div class="muted">
+                Klasemen resmi memakai Finance Approved. Poin Luasan membaca current project snapshot,
+                sedangkan Gross Cash In dan Net Cash mengikuti periode transaksi.
+              </div>
+            </div>
+
+            <div class="agency-ranking-engine-badge-v2-ths">
+              <strong>JPG V2</strong>
+              <span id="agencyRankingFreshnessV2" class="agency-ranking-freshness-v2-ths is-dirty">
+                Belum dimuat
+              </span>
+            </div>
+          </div>
+
+          <div class="agency-ranking-control-grid-v2-ths">
+            <label class="agency-ranking-field-v2-ths">
+              <span>Jenis Klasemen</span>
+              <select id="agencyRankingMetricV2" onchange="onAgencyRankingMetricChangeV2THS()">
+                <option value="PROJECT_AREA_POINTS">Poin Luasan Project</option>
+                <option value="GROSS_CASH_IN">Gross Cash In</option>
+                <option value="NET_CASH">Net Cash</option>
+                <option value="CURRENT_APPLIED_BALANCE">Saldo Pembayaran Aktif</option>
+                <option value="TOTAL_AREA">Total Luas Terjual</option>
+                <option value="TOTAL_UNIT">Jumlah Kavling</option>
+                <option value="TOTAL_BUYER">Jumlah Buyer</option>
+                <option value="FINAL_AGENCY_FEE">Fee Agency Final</option>
+              </select>
+            </label>
+
+            <label class="agency-ranking-field-v2-ths">
+              <span>Format Laporan JPG</span>
+              <select id="agencyRankingTemplateV2" onchange="onAgencyRankingTemplateChangeV2THS()">
+                <option value="PUBLIC_TOP_10">Public Top 10</option>
+                <option value="MANAGERIAL_TOP">Managerial Top</option>
+                <option value="FULL_RANKING">Full Ranking</option>
+              </select>
+            </label>
+
+            <label id="agencyRankingTopLimitFieldV2" class="agency-ranking-field-v2-ths hidden">
+              <span>Jumlah Peringkat</span>
+              <select id="agencyRankingTopLimitV2" onchange="markAgencyRankingDirtyV2THS()">
+                <option value="10">Top 10</option>
+                <option value="20">Top 20</option>
+              </select>
+            </label>
+
+            <label id="agencyRankingSearchFieldV2" class="agency-ranking-check-field-v2-ths hidden">
+              <input id="agencyRankingApplySearchV2" type="checkbox" onchange="markAgencyRankingDirtyV2THS()">
+              <span>
+                <strong>Pakai filter pencarian aktif</strong>
+                <small>Hanya tersedia untuk Managerial Top.</small>
+              </span>
+            </label>
+          </div>
+
+          <!-- STAGE 2E.1C.1B — VISUAL EXPORT GUIDE -->
+          <div class="agency-ranking-visual-guide-v2-ths">
+            <div class="agency-ranking-brand-preview-v2-ths">
+              <img
+                id="agencyRankingLogoPreviewV2"
+                alt="Logo The Hanami Rivera"
+              >
+              <div>
+                <span>Brand Asset</span>
+                <strong>The Hanami Rivera</strong>
+                <small id="agencyRankingBrandStatusV2">Menyiapkan logo resmi...</small>
+              </div>
+            </div>
+
+            <div class="agency-ranking-format-preview-v2-ths">
+              <span>Output Design</span>
+              <strong id="agencyRankingFormatHintV2">Public Portrait · 1080 × 1350</strong>
+              <small id="agencyRankingFormatMetaV2">Poin Luasan · Aman dibagikan ke agency</small>
+            </div>
+
+            <div class="agency-ranking-visual-checks-v2-ths">
+              <span>Visual Refinement</span>
+              <strong>Logo · Safe Title · Top 3 Premium</strong>
+              <small>Public portrait dan managerial landscape memakai komposisi terpisah.</small>
+            </div>
+          </div>
+          <!-- END STAGE 2E.1C.1B -->
+
+          <div class="agency-ranking-scope-row-v2-ths">
+            <div>
+              <span>Scope aktif</span>
+              <strong id="agencyRankingScopeLabelV2">Belum dimuat</strong>
+              <small id="agencyRankingScopeHintV2">
+                Poin Luasan memakai current project snapshot.
+              </small>
+            </div>
+
+            <div class="agency-ranking-action-row-v2-ths">
+              <button
+                id="btnLoadAgencyRankingV2"
+                type="button"
+                class="agency-ranking-button-v2-ths secondary"
+                onclick="loadAgencyRankingV2THS()"
+                aria-busy="false"
+              >
+                <span aria-hidden="true">↻</span>
+                <span id="agencyRankingLoadButtonLabelV2" class="agency-ranking-button-label-v2-ths">Terapkan Perubahan</span>
+              </button>
+
+              <button
+                id="btnDownloadAgencyRankingJpgV2"
+                type="button"
+                class="agency-ranking-button-v2-ths primary"
+                onclick="exportAgencyRankingJpgV2THS('download')"
+                aria-busy="false"
+              >
+                <span aria-hidden="true">⇩</span>
+                <span id="agencyRankingDownloadButtonLabelV2">Download JPG</span>
+              </button>
+
+              <button
+                id="btnShareAgencyRankingJpgV2"
+                type="button"
+                class="agency-ranking-button-v2-ths gold"
+                onclick="exportAgencyRankingJpgV2THS('share')"
+                aria-busy="false"
+              >
+                <span aria-hidden="true">↗</span>
+                <span id="agencyRankingShareButtonLabelV2">Share JPG</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- STAGE 2E.1C.1C — EXPORT PROGRESS -->
+          <div
+            id="agencyRankingExportProgressV2"
+            class="agency-ranking-export-progress-v2-ths hidden"
+            role="progressbar"
+            aria-live="polite"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <div class="agency-ranking-export-progress-head-v2-ths">
+              <div>
+                <span>Export Progress</span>
+                <strong id="agencyRankingExportStepV2">Menyiapkan export...</strong>
+                <small id="agencyRankingExportFileMetaV2"></small>
+              </div>
+              <em id="agencyRankingExportPercentV2">0%</em>
+            </div>
+            <div class="agency-ranking-export-progress-track-v2-ths">
+              <div id="agencyRankingExportProgressBarV2" class="agency-ranking-export-progress-bar-v2-ths"></div>
+            </div>
+          </div>
+          <!-- END STAGE 2E.1C.1C -->
+
+          <div
+            id="agencyRankingStatusV2"
+            class="agency-ranking-status-v2-ths hidden"
+            role="status"
+            aria-live="polite"
+          >
+            <div id="agencyRankingStatusIconV2" class="agency-ranking-status-icon-v2-ths">✓</div>
+            <div class="agency-ranking-status-copy-v2-ths">
+              <strong id="agencyRankingStatusTitleV2">Klasemen berhasil dimuat</strong>
+              <span id="agencyRankingStatusMessageV2">Data resmi siap diekspor.</span>
+              <small id="agencyRankingStatusMetaV2"></small>
+            </div>
+            <button
+              type="button"
+              class="agency-ranking-status-close-v2-ths"
+              onclick="resetAgencyRankingStatusV2THS()"
+              aria-label="Tutup status klasemen"
+            >×</button>
+          </div>
+
+          <div id="agencyRankingSummaryV2" class="agency-ranking-summary-grid-v2-ths">
+            <div class="agency-ranking-summary-card-v2-ths skeleton">Memuat ringkasan...</div>
+          </div>
+
+          <div id="agencyRankingPreviewV2" class="agency-ranking-preview-v2-ths">
+            <div class="empty">Pilih jenis klasemen lalu klik Muat Klasemen.</div>
+          </div>
+        </div>
+        <!-- END STAGE 2E.1C -->
+      </section>
+
+      <!-- =========================================================
+           STAGE 2E.1D.4C — DEDICATED RECEIVABLE & COLLECTION PAGE
+           Frontend renderer only. Semua angka berasal dari backend.
+           ========================================================= -->
+      <section id="page-receivable-collection" class="page hidden">
+        <div class="section receivable-hero-ths">
+          <div class="receivable-hero-head-ths">
+            <div>
+              <div class="receivable-eyebrow-ths">Agency Receivable Control</div>
+              <div class="section-title">Piutang & Collection Agency</div>
+              <div class="muted receivable-hero-subtitle-ths">
+                Mengukur kemampuan agency mengelola dan menagih piutang dalam periode tertentu berdasarkan transaksi Finance Approved.
+              </div>
+            </div>
+
+            <div class="receivable-live-status-ths">
+              <span class="receivable-live-dot-ths"></span>
+              <div>
+                <strong id="receivableDataStatusText">Data Receivable</strong>
+                <small id="receivableDataStatusMeta">Menunggu pemuatan data</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="receivable-filter-grid-ths">
+            <label class="receivable-filter-field-ths">
+              <span>Jenis Klasemen</span>
+              <select id="receivableMetricFilter" onchange="onAgencyReceivableFilterChangeTHSV2()">
+                <option value="RECEIVABLE_OUTSTANDING">Sisa Piutang Terbesar</option>
+                <option value="COLLECTED_RECEIVABLE">Piutang Tertagih Terbesar</option>
+                <option value="COLLECTION_RATE">Collection Rate Tertinggi</option>
+              </select>
+            </label>
+
+            <label class="receivable-filter-field-ths">
+              <span>Format Tampilan</span>
+              <select id="receivableTemplateFilter" onchange="onAgencyReceivableTemplateChangeTHSV2()">
+                <option value="MANAGERIAL_TOP">Managerial Top</option>
+                <option value="FULL_RANKING">Full Ranking</option>
+              </select>
+            </label>
+
+            <label class="receivable-filter-field-ths">
+              <span>Periode Collection</span>
+              <select id="receivablePeriodFilter" onchange="onAgencyReceivablePeriodChangeTHSV2()">
+                <option value="all">Semua Data</option>
+                <option value="today">Hari Ini</option>
+                <option value="yesterday">Kemarin</option>
+                <option value="last7" selected>7 Hari Terakhir</option>
+                <option value="last30">30 Hari Terakhir</option>
+                <option value="lastMonth">Bulan Lalu</option>
+                <option value="custom">Custom Tanggal</option>
+              </select>
+            </label>
+
+            <label id="receivableTopLimitField" class="receivable-filter-field-ths">
+              <span>Jumlah Ranking</span>
+              <select id="receivableTopLimit" onchange="onAgencyReceivableFilterChangeTHSV2()">
+                <option value="10">Top 10</option>
+                <option value="20">Top 20</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="receivableCustomDateFields" class="receivable-custom-date-grid-ths hidden">
+            <label class="receivable-filter-field-ths">
+              <span>Tanggal Awal</span>
+              <input id="receivableStartDate" type="date" onchange="onAgencyReceivableFilterChangeTHSV2()">
+            </label>
+
+            <label class="receivable-filter-field-ths">
+              <span>Tanggal Akhir</span>
+              <input id="receivableEndDate" type="date" onchange="onAgencyReceivableFilterChangeTHSV2()">
+            </label>
+          </div>
+
+          <div class="receivable-filter-action-row-ths">
+            <label id="receivableSearchField" class="receivable-filter-field-ths receivable-search-field-ths">
+              <span>Cari Agency</span>
+              <div class="receivable-search-wrap-ths">
+                <span aria-hidden="true">⌕</span>
+                <input
+                  id="receivableSearchInput"
+                  type="search"
+                  placeholder="Cari nama agency..."
+                  oninput="onAgencyReceivableFilterChangeTHSV2()"
+                  onkeydown="handleAgencyReceivableSearchKeydownTHSV2(event)"
+                >
+              </div>
+            </label>
+
+            <div class="receivable-filter-buttons-ths">
+              <button type="button" class="receivable-reset-button-ths" onclick="resetAgencyReceivableFiltersTHSV2()">
+                Reset
+              </button>
+
+              <button
+                id="receivableRefreshButton"
+                type="button"
+                class="receivable-refresh-button-ths"
+                onclick="refreshAgencyReceivablePageTHSV2()"
+                aria-busy="false"
+              >
+                <span aria-hidden="true">↻</span>
+                <span id="receivableRefreshButtonLabel">Refresh Data</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section receivable-scope-bar-ths">
+          <div class="receivable-scope-main-ths">
+            <span>Scope Aktif</span>
+            <strong id="receivableScopeTitle">Klasemen Sisa Piutang Agency</strong>
+            <small id="receivableScopeSubtitle">Semua angka berasal dari Backend Receivable Engine.</small>
+          </div>
+
+          <div class="receivable-scope-pills-ths">
+            <span id="receivableScopePeriod">7 Hari Terakhir</span>
+            <span id="receivableScopeTemplate">Managerial Top</span>
+            <span>Finance <b id="receivableScopeFinance">APPROVED</b></span>
+            <span id="receivableScopeEngine">Engine V2</span>
+          </div>
+        </div>
+
+        <!-- =========================================================
+             STAGE 2E.1D.5C.3 — RECEIVABLE DOWNLOAD JPG
+             Preview + Download JPG Production Integration.
+             Share tetap diaktifkan pada Stage 5C.4.
+             ========================================================= -->
+        <section
+          id="receivableExportWorkspace"
+          class="section receivable-export-workspace-ths"
+          aria-label="Receivable JPG export"
+        >
+          <div class="receivable-export-head-ths">
+            <div>
+              <div class="receivable-eyebrow-ths">Receivable Export Center</div>
+              <div class="section-title">Export Klasemen JPG</div>
+              <div class="muted receivable-export-subtitle-ths">
+                Preview mengikuti metric, format, periode, jumlah ranking, dan pencarian aktif. Seluruh angka tetap berasal dari Backend Export Payload Adapter.
+              </div>
+            </div>
+
+            <div class="receivable-export-contract-badge-ths">
+              <strong>Canvas JPG</strong>
+              <span>1600 × 1110 · Finance APPROVED</span>
+            </div>
+          </div>
+
+          <div class="receivable-export-action-grid-ths">
+            <button
+              id="receivablePreviewJpgButton"
+              type="button"
+              class="receivable-export-action-ths preview"
+              onclick="startAgencyReceivablePreviewJpgTHSV2()"
+              aria-busy="false"
+            >
+              <span class="receivable-export-action-icon-ths" aria-hidden="true">◉</span>
+              <span class="receivable-export-action-copy-ths">
+                <strong id="receivablePreviewJpgButtonLabel">Preview JPG</strong>
+                <small>Buka seluruh halaman pada tab baru.</small>
+              </span>
+            </button>
+
+            <button
+              id="receivableDownloadJpgButton"
+              type="button"
+              class="receivable-export-action-ths download is-locked"
+              onclick="startAgencyReceivableDownloadJpgTHSV2()"
+              disabled
+              aria-disabled="true"
+              aria-busy="false"
+              title="Jalankan Preview JPG terbaru terlebih dahulu."
+            >
+              <span class="receivable-export-action-icon-ths" aria-hidden="true">⇩</span>
+              <span class="receivable-export-action-copy-ths">
+                <strong id="receivableDownloadJpgButtonLabel">Download JPG</strong>
+                <small>Aktif otomatis setelah Preview JPG siap.</small>
+              </span>
+            </button>
+
+            <button
+              id="receivableShareJpgButton"
+              type="button"
+              class="receivable-export-action-ths share is-locked"
+              disabled
+              aria-disabled="true"
+              title="Diaktifkan pada Stage 2E.1D.5C.4."
+            >
+              <span class="receivable-export-action-icon-ths" aria-hidden="true">↗</span>
+              <span class="receivable-export-action-copy-ths">
+                <strong>Share JPG</strong>
+                <small>Aktif pada integrasi 5C.4.</small>
+              </span>
+            </button>
+          </div>
+
+          <div
+            id="receivableExportStatus"
+            class="receivable-export-status-ths is-idle"
+            data-export-state="IDLE"
+            role="status"
+            aria-live="polite"
+            aria-busy="false"
+          >
+            <div
+              id="receivableExportStatusIcon"
+              class="receivable-export-status-icon-ths"
+            >JPG</div>
+
+            <div class="receivable-export-status-copy-ths">
+              <strong id="receivableExportStatusTitle">Export JPG siap digunakan</strong>
+              <span id="receivableExportStatusMessage">
+                Preview memakai filter aktif dan data resmi Finance Approved.
+              </span>
+              <small id="receivableExportStatusMeta"></small>
+
+              <div
+                id="receivableExportProgress"
+                class="receivable-export-progress-ths hidden"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <div class="receivable-export-progress-track-ths">
+                  <div
+                    id="receivableExportProgressBar"
+                    class="receivable-export-progress-bar-ths"
+                  ></div>
+                </div>
+                <span id="receivableExportProgressText">0%</span>
+              </div>
+            </div>
+
+            <button
+              id="receivableExportStatusReset"
+              type="button"
+              class="receivable-export-status-reset-ths"
+              onclick="resetAgencyReceivableExportUXTHSV2()"
+              aria-label="Reset status export"
+            >×</button>
+          </div>
+        </section>
+
+
+        <!-- =========================================================
+             STAGE 2E.1D.5D.2D — OWNER AGENCY MOBILE SHARE
+             Preview + Download + Native Share JPG Production Integration.
+             ========================================================= -->
+        <section
+          id="receivableOwnerExportWorkspace"
+          class="section receivable-export-workspace-ths"
+          aria-label="Owner Agency Mobile JPG export"
+        >
+          <div class="receivable-export-head-ths">
+            <div>
+              <div class="receivable-eyebrow-ths">Owner Agency Distribution</div>
+              <div class="section-title">Owner Agency Mobile JPG</div>
+              <div class="muted receivable-export-subtitle-ths">
+                Export portrait khusus Owner Agency. Metric dikunci Collection Rate,
+                data hanya Finance Approved, dan maksimal 15 agency per halaman.
+              </div>
+            </div>
+
+            <div class="receivable-export-contract-badge-ths">
+              <strong>Mobile Portrait</strong>
+              <span>1080 × 1920 · 15 Agency/Page</span>
+            </div>
+          </div>
+
+          <div class="receivable-export-action-grid-ths">
+            <button
+              id="receivableOwnerPreviewButton"
+              type="button"
+              class="receivable-export-action-ths preview"
+              onclick="handleAgencyReceivableOwnerPreviewTHSV2()"
+              aria-busy="false"
+            >
+              <span class="receivable-export-action-icon-ths" aria-hidden="true">◉</span>
+              <span class="receivable-export-action-copy-ths">
+                <strong id="receivableOwnerPreviewButtonLabel">Preview Mobile</strong>
+                <small>Buka seluruh halaman portrait pada tab baru.</small>
+              </span>
+            </button>
+
+            <button
+              id="receivableOwnerDownloadButton"
+              type="button"
+              class="receivable-export-action-ths download is-locked"
+              onclick="handleAgencyReceivableOwnerDownloadTHSV2()"
+              disabled
+              aria-disabled="true"
+              aria-busy="false"
+              title="Jalankan Preview Mobile terbaru terlebih dahulu."
+            >
+              <span class="receivable-export-action-icon-ths" aria-hidden="true">⇩</span>
+              <span class="receivable-export-action-copy-ths">
+                <strong id="receivableOwnerDownloadButtonLabel">Download JPG</strong>
+                <small>Aktif otomatis setelah Preview Mobile siap.</small>
+              </span>
+            </button>
+
+            <button
+              id="receivableOwnerShareButton"
+              type="button"
+              class="receivable-export-action-ths share is-locked"
+              onclick="handleAgencyReceivableOwnerShareTHSV2()"
+              disabled
+              aria-disabled="true"
+              aria-busy="false"
+              title="Jalankan Preview Mobile terbaru pada perangkat yang mendukung native share."
+            >
+              <span class="receivable-export-action-icon-ths" aria-hidden="true">↗</span>
+              <span class="receivable-export-action-copy-ths">
+                <strong id="receivableOwnerShareButtonLabel">Share JPG</strong>
+                <small>Aktif otomatis setelah Preview Mobile siap.</small>
+              </span>
+            </button>
+          </div>
+
+          <div
+            id="receivableOwnerExportStatus"
+            class="receivable-export-status-ths is-idle"
+            data-export-state="IDLE"
+            role="status"
+            aria-live="polite"
+            aria-busy="false"
+          >
+            <div
+              id="receivableOwnerExportStatusIcon"
+              class="receivable-export-status-icon-ths"
+            >MOB</div>
+
+            <div class="receivable-export-status-copy-ths">
+              <strong id="receivableOwnerExportStatusTitle">
+                Owner Mobile JPG siap digunakan
+              </strong>
+              <span id="receivableOwnerExportStatusMessage">
+                Preview memakai periode aktif dan data resmi Finance Approved.
+              </span>
+              <small id="receivableOwnerExportStatusMeta"></small>
+
+              <div
+                id="receivableOwnerExportProgress"
+                class="receivable-export-progress-ths hidden"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <div class="receivable-export-progress-track-ths">
+                  <div
+                    id="receivableOwnerExportProgressBar"
+                    class="receivable-export-progress-bar-ths"
+                  ></div>
+                </div>
+                <span id="receivableOwnerExportProgressText">0%</span>
+              </div>
+            </div>
+
+            <button
+              id="receivableOwnerExportStatusReset"
+              type="button"
+              class="receivable-export-status-reset-ths"
+              onclick="resetAgencyReceivableOwnerExportUXTHSV2()"
+              aria-label="Reset status Owner Agency export"
+            >×</button>
+          </div>
+        </section>
+        <!-- END STAGE 2E.1D.5D.2D -->
+
+        <div
+          id="receivableIntegrityBanner"
+          class="receivable-integrity-banner-ths hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <div id="receivableIntegrityIcon" class="receivable-integrity-icon-ths">✓</div>
+          <div class="receivable-integrity-copy-ths">
+            <strong id="receivableIntegrityTitle">Data lolos integrity gate</strong>
+            <span id="receivableIntegrityMessage">Payload backend telah diverifikasi.</span>
+            <small id="receivableIntegrityMeta"></small>
+          </div>
+        </div>
+
+        <div id="receivableLoadingState" class="receivable-loading-state-ths hidden" aria-live="polite">
+          <div class="receivable-loading-spinner-ths"></div>
+          <strong>Memuat Receivable Engine...</strong>
+          <span>Merekonstruksi piutang awal, tagihan periode, collection, refund, dan sisa piutang agency.</span>
+        </div>
+
+        <div class="receivable-primary-kpi-grid-ths">
+          <div class="receivable-primary-kpi-ths managed">
+            <span>Total Piutang Dikelola</span>
+            <strong id="receivableKpiManaged">Rp 0</strong>
+            <small>Exposure piutang selama periode</small>
+          </div>
+
+          <div class="receivable-primary-kpi-ths collected">
+            <span>Piutang Tertagih</span>
+            <strong id="receivableKpiCollected">Rp 0</strong>
+            <small>Net collection setelah refund</small>
+          </div>
+
+          <div class="receivable-primary-kpi-ths outstanding">
+            <span>Sisa Piutang</span>
+            <strong id="receivableKpiOutstanding">Rp 0</strong>
+            <small>Closing receivable akhir periode</small>
+          </div>
+
+          <div class="receivable-primary-kpi-ths rate">
+            <span>Collection Rate</span>
+            <strong id="receivableKpiRate">—</strong>
+            <small>Eligible collection ÷ piutang dikelola</small>
+            <div class="receivable-summary-rate-track-ths">
+              <span id="receivableCollectionRateBar"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="receivable-secondary-kpi-grid-ths">
+          <div><span>Piutang Awal</span><strong id="receivableKpiOpening">Rp 0</strong></div>
+          <div><span>Tagihan Baru</span><strong id="receivableKpiNewBilling">Rp 0</strong></div>
+          <div><span>Gross Collection</span><strong id="receivableKpiGross">Rp 0</strong></div>
+          <div><span>Refund Keluar</span><strong id="receivableKpiRefund">Rp 0</strong></div>
+          <div><span>Cancellation Relief</span><strong id="receivableKpiCancellation">Rp 0</strong></div>
+          <div><span>Credit Balance</span><strong id="receivableKpiCredit">Rp 0</strong></div>
+          <div><span>Agency Terlibat</span><strong id="receivableKpiAgencyCount">0</strong></div>
+          <div><span>Unit Relevan</span><strong id="receivableKpiUnitCount">0</strong></div>
+          <div><span>Historical Coverage</span><strong id="receivableKpiCoverage">0%</strong></div>
+        </div>
+
+        <div class="section receivable-ranking-section-ths">
+          <div class="receivable-ranking-head-ths">
+            <div>
+              <div class="receivable-eyebrow-ths">Agency Collection Ranking</div>
+              <div id="receivableRankingTitle" class="section-title">Klasemen Sisa Piutang Agency</div>
+              <div class="muted">
+                <span id="receivableRankingCount">Belum ada data</span>
+                · <span id="receivableRankingPeriod">-</span>
+              </div>
+            </div>
+
+            <div class="receivable-ranking-legend-ths">
+              <span><i class="gold"></i> Rank 1</span>
+              <span><i class="silver"></i> Rank 2</span>
+              <span><i class="bronze"></i> Rank 3</span>
+            </div>
+          </div>
+
+          <div id="receivableRankingTableWrap" class="receivable-desktop-table-ths"></div>
+          <div id="receivableRankingMobileWrap" class="receivable-mobile-list-ths"></div>
+
+          <div id="receivableEmptyState" class="receivable-state-card-ths hidden"></div>
+          <div id="receivableErrorState" class="receivable-state-card-ths error hidden"></div>
+        </div>
+
+        <!-- =========================================================
+             STAGE 2E.1D.4D.3 — SELECTED AGENCY DETAIL
+             Lazy-load setelah ranking agency dipilih.
+             ========================================================= -->
+        <section
+          id="receivableSelectedDetailSection"
+          class="section receivable-selected-detail-section-ths hidden"
+          aria-live="polite"
+          aria-busy="false"
+        >
+          <div class="receivable-selected-detail-head-ths">
+            <div>
+              <div class="receivable-eyebrow-ths">Selected Agency Detail</div>
+              <div class="receivable-selected-detail-title-row-ths">
+                <h3 id="receivableSelectedDetailTitle">Pilih Agency</h3>
+                <span id="receivableSelectedDetailStatus" class="receivable-detail-status-ths">Menunggu pilihan</span>
+              </div>
+              <p id="receivableSelectedDetailMeta">
+                Klik baris atau card agency untuk membuka breakdown buyer dan unit.
+              </p>
+            </div>
+
+            <button
+              id="receivableSelectedDetailClose"
+              type="button"
+              class="receivable-selected-detail-close-ths"
+              onclick="closeAgencyReceivableSelectedDetailTHSV2_()"
+              aria-label="Tutup detail agency"
+            >
+              ×
+            </button>
+          </div>
+
+          <div id="receivableSelectedDetailLoading" class="receivable-detail-loading-ths hidden">
+            <div class="receivable-loading-spinner-ths"></div>
+            <strong>Memuat detail agency...</strong>
+            <span>Menyusun buyer, unit, movement piutang, collection, refund, dan data confidence.</span>
+          </div>
+
+          <div id="receivableSelectedDetailError" class="receivable-state-card-ths error hidden"></div>
+
+          <div id="receivableSelectedDetailContent" class="hidden">
+            <div class="receivable-detail-identity-grid-ths">
+              <div>
+                <span>Rank Aktif</span>
+                <strong id="receivableSelectedDetailRank">—</strong>
+              </div>
+              <div>
+                <span>Jumlah Buyer</span>
+                <strong id="receivableSelectedDetailBuyerCount">0</strong>
+              </div>
+              <div>
+                <span>Jumlah Unit</span>
+                <strong id="receivableSelectedDetailUnitCount">0</strong>
+              </div>
+              <div>
+                <span>Data Confidence</span>
+                <strong id="receivableSelectedDetailConfidence">—</strong>
+              </div>
+            </div>
+
+            <div class="receivable-detail-primary-kpi-grid-ths">
+              <div class="receivable-detail-primary-kpi-ths opening">
+                <span>Piutang Awal</span>
+                <strong id="receivableDetailOpening">Rp 0</strong>
+              </div>
+              <div class="receivable-detail-primary-kpi-ths managed">
+                <span>Total Piutang Dikelola</span>
+                <strong id="receivableDetailManaged">Rp 0</strong>
+              </div>
+              <div class="receivable-detail-primary-kpi-ths collected">
+                <span>Piutang Tertagih</span>
+                <strong id="receivableDetailCollected">Rp 0</strong>
+              </div>
+              <div class="receivable-detail-primary-kpi-ths outstanding">
+                <span>Sisa Piutang</span>
+                <strong id="receivableDetailOutstanding">Rp 0</strong>
+              </div>
+              <div class="receivable-detail-primary-kpi-ths rate">
+                <span>Collection Rate</span>
+                <strong id="receivableDetailRate">—</strong>
+                <div class="receivable-summary-rate-track-ths">
+                  <span id="receivableDetailRateBar"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="receivable-detail-audit-grid-ths">
+              <div><span>Tagihan Baru</span><strong id="receivableDetailNewBilling">Rp 0</strong></div>
+              <div><span>Gross Collection</span><strong id="receivableDetailGross">Rp 0</strong></div>
+              <div><span>Refund Keluar</span><strong id="receivableDetailRefund">Rp 0</strong></div>
+              <div><span>Adjustment Naik</span><strong id="receivableDetailPositiveAdjustment">Rp 0</strong></div>
+              <div><span>Adjustment Turun</span><strong id="receivableDetailNegativeAdjustment">Rp 0</strong></div>
+              <div><span>Cancellation Relief</span><strong id="receivableDetailCancellation">Rp 0</strong></div>
+              <div><span>Credit Balance</span><strong id="receivableDetailCredit">Rp 0</strong></div>
+            </div>
+
+            <div class="receivable-detail-block-ths">
+              <div class="receivable-detail-block-head-ths">
+                <div>
+                  <span>Receivable Movement Bridge</span>
+                  <strong>Alur pembentukan sisa piutang agency</strong>
+                </div>
+              </div>
+              <div id="receivableSelectedDetailMovement" class="receivable-detail-bridge-ths"></div>
+            </div>
+
+            <div id="receivableSelectedDetailWarnings" class="receivable-detail-warning-wrap-ths hidden"></div>
+
+            <div class="receivable-detail-block-ths">
+              <div class="receivable-detail-block-head-ths">
+                <div>
+                  <span>Buyer Breakdown</span>
+                  <strong>Ringkasan piutang per buyer</strong>
+                </div>
+                <b id="receivableSelectedDetailBuyerHeading">0 Buyer</b>
+              </div>
+              <div id="receivableSelectedDetailBuyers" class="receivable-detail-buyer-list-ths"></div>
+            </div>
+
+            <div class="receivable-detail-block-ths">
+              <div class="receivable-detail-block-head-ths">
+                <div>
+                  <span>Unit Receivable Breakdown</span>
+                  <strong>Rincian collection dan sisa piutang per kavling</strong>
+                </div>
+                <b id="receivableSelectedDetailUnitHeading">0 Unit</b>
+              </div>
+
+              <div id="receivableSelectedDetailUnitTable" class="receivable-detail-unit-desktop-ths"></div>
+              <div id="receivableSelectedDetailUnitCards" class="receivable-detail-unit-mobile-ths"></div>
+            </div>
+          </div>
+        </section>
+        <!-- END STAGE 2E.1D.4D.3 -->
+
+        <div class="section receivable-definition-section-ths">
+          <div class="receivable-ranking-head-ths">
+            <div>
+              <div class="receivable-eyebrow-ths">Business Definition</div>
+              <div class="section-title">Cara Membaca Angka</div>
+              <div class="muted">Definisi ini dikirim langsung dari kontrak Backend Receivable Engine.</div>
+            </div>
+          </div>
+
+          <div id="receivableDefinitions" class="receivable-definition-grid-ths">
+            <div class="receivable-definition-card-ths">
+              <strong>Menunggu data</strong>
+              <span>Definisi bisnis akan muncul setelah payload berhasil dimuat.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- END STAGE 2E.1D.4C -->
+
+      <!-- PAGES KAVLING -->
+      <section id="page-kavling" class="page hidden">
+        <div class="section">
+          <div class="section-title">Master Kavling</div>
+
+          <!-- <div class="filters">
+            <input id="searchInput" type="text" placeholder="Cari ID kavling, blok, no kavling, type..." oninput="renderKavlingTable()">
+
+            <select id="typeFilter" onchange="renderKavlingTable()">
+              <option value="">Semua Type</option>
+              <option value="Diamond">Diamond</option>
+              <option value="Gold">Gold</option>
+              <option value="Silver">Silver</option>
+            </select>
+
+            <select id="statusFilter" onchange="renderKavlingTable()">
+              <option value="">Semua Status</option>
+              <option value="Available">Available</option>
+              <option value="BF">BF</option>
+              <option value="DP">DP</option>
+              <option value="Lunas">Lunas</option>
+              <option value="Hold">Hold</option>
+              <option value="Aktif">Aktif</option>
+              <option value="Closed - Upgrade">Closed - Upgrade</option>
+              <option value="Closed - Refund">Closed - Refund</option>
+              <option value="Closed - Mutasi">Closed - Mutasi</option>
+              <option value="Closed - Refund">Closed - Refund</option>
+              <option value="Closed - Mutasi">Closed - Mutasi</option>
+            </select>
+          </div> -->
+
+          <!-- STAGE 2F.3D.1 — Replace ONLY the current `.filters` block inside page-kavling with this -->
+          <div class="filters">
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="Cari ID, blok, type, legalitas, price scheme..."
+              oninput="renderKavlingTable()"
+            />
+
+            <select id="unitKindFilter" onchange="renderKavlingTable()">
+              <option value="">Semua Domain</option>
+              <option value="KAVLING">Kavling Fisik</option>
+              <option value="NUP">Hak Pilih NUP</option>
+            </select>
+
+            <select id="typeFilter" onchange="renderKavlingTable()">
+              <option value="">Semua Type Kavling</option>
+            </select>
+
+            <select id="statusFilter" onchange="renderKavlingTable()">
+              <option value="">Semua Status</option>
+              <option value="Available">Available</option>
+              <option value="BF">BF</option>
+              <option value="DP">DP</option>
+              <option value="Lunas">Lunas</option>
+              <option value="Hold">Hold</option>
+              <option value="Aktif">Aktif</option>
+              <option value="Closed - Upgrade">Closed - Upgrade</option>
+              <option value="Closed - Refund">Closed - Refund</option>
+              <option value="Closed - Mutasi">Closed - Mutasi</option>
+            </select>
+          </div>
+
+          <div
+            id="masterKavlingCatalogStatusTHR"
+            class="muted"
+            style="margin-top: 8px; display: none"
+          ></div>
+
+
+          <div id="kavlingCount" class="muted" style="margin-bottom: 10px;"></div>
+
+          <div id="kavlingTable"></div>
+        </div>
+      </section>
+
+      <section id="page-transaksi" class="page hidden">
+        <!-- =========================================================
+          INPUT TRANSAKSI PRO
+          Struktur:
+          1. Data Diri Buyer
+          2. Detail Transaksi & Pembayaran
+          3. Ringkasan Transaksi
+        ========================================================== -->
+
+        <div class="trx-pro-page">
+
+          <!-- R2A INPUT TRANSAKSI STEP INDICATOR -->
+          <div class="trx-mobile-steps" id="trxMobileSteps">
+            <button type="button" class="trx-mobile-step active" onclick="goInputTrxStepTHS(1)">
+              <span>1</span>
+              <small>Buyer</small>
+            </button>
+
+            <div class="trx-mobile-step-line"></div>
+
+            <button type="button" class="trx-mobile-step" onclick="goInputTrxStepTHS(2)">
+              <span>2</span>
+              <small>Kavling</small>
+            </button>
+
+            <div class="trx-mobile-step-line"></div>
+
+            <button type="button" class="trx-mobile-step" onclick="goInputTrxStepTHS(3)">
+              <span>3</span>
+              <small>Review</small>
+            </button>
+          </div>
+
+          <div id="transactionAlert" class="alert hidden"></div>
+
+          <form id="transactionForm" onsubmit="submitTransactionForm(event)">
+
+            <div class="trx-pro-grid">
+
+              <!-- =========================
+                SECTION 1: DATA DIRI BUYER
+              ========================== -->
+              <!-- <div class="trx-pro-card"> -->
+              <div class="trx-pro-card trx-step-panel active" data-trx-step="1">
+                <div class="trx-pro-card-head">
+                  <div class="trx-pro-step">1</div>
+                  <div>
+                    <h3>Data Diri Buyer</h3>
+                    <p>Lengkapi data identitas pembeli.</p>
+                  </div>
+                </div>
+
+                <div class="trx-pro-form-grid">
+                  <div class="form-field full">
+                    <label>Nama Buyer <span class="required">*</span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">👤</span>
+                      <input id="trxNamaBuyer" type="text" placeholder="Contoh: Ahmad Fauzi" required>
+                    </div>
+                  </div>
+
+                  <div class="form-field full">
+                    <label>NIK Buyer <span class="required">*</span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">🪪</span>
+                      <input
+                        id="trxNikBuyer"
+                        type="text"
+                        inputmode="numeric"
+                        maxlength="16"
+                        placeholder="16 digit NIK"
+                        required
+                      >
+                    </div>
+                  </div>
+
+                  <div class="form-field full">
+                    <label>No HP Buyer <span class="required">*</span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">☎️</span>
+                      <input id="trxNoHpBuyer" type="tel" placeholder="Contoh: 08123456789" required>
+                    </div>
+                  </div>
+
+                  <div class="form-field full">
+                    <label>Alamat Buyer</label>
+                    <div class="input-icon-wrap textarea-wrap">
+                      <span class="input-icon">📍</span>
+                      <textarea id="trxAlamatBuyer" rows="3" placeholder="Alamat singkat buyer"></textarea>
+                    </div>
+                  </div>
+
+                  <div class="form-field">
+                    <label>Sumber Buyer <span class="required">*</span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">👥</span>
+                      <select id="trxSumberBuyer" required>
+                        <option value="">Pilih sumber</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="form-field">
+                    <label>Nama Agency</label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">🏢</span>
+                      <input id="trxNamaAgency" type="text" placeholder="Contoh: ISNINE">
+                    </div>
+                  </div>
+
+                  <div class="form-field full">
+                    <label>Nama Marketing</label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">🧑‍💼</span>
+                      <input id="trxNamaMarketing" type="text" placeholder="Nama sales / marketing">
+                    </div>
+                  </div>
+                </div>
+
+                <div class="trx-pro-info">
+                  <span>ℹ️</span>
+                  <div>Pastikan data buyer sudah benar. Data ini akan tersimpan di database buyer.</div>
+                </div>
+              </div>
+
+              <!-- =========================
+                SECTION 2: DETAIL TRANSAKSI
+              ========================== -->
+              <!-- <div class="trx-pro-card"> -->
+              <div class="trx-pro-card trx-step-panel" data-trx-step="2">
+                <div class="trx-pro-card-head">
+                  <div class="trx-pro-step">2</div>
+                  <div>
+                    <h3>Detail Transaksi</h3>
+                    <p>Informasi kavling, pembayaran, dan harga deal.</p>
+                  </div>
+                </div>
+
+                <div class="trx-pro-form-grid">
+                  <div class="form-field full">
+                    <label>Pilih Kavling <span class="required">*</span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">🏘️</span>
+                      <!-- <select id="trxIdKavling" required>
+                        <option value="">Memuat kavling...</option>
+                      </select> -->
+
+                      <select id="trxIdKavling" required onchange="updateInputHargaDealPreviewTHS()">
+                        <option value="">Memuat kavling...</option>
+                      </select>
+                    </div>
+                    <div class="field-help">Hanya menampilkan kavling Available.</div>
+                  </div>
+
+                  <div id="trxHargaMasterInfo" class="trx-pro-blue-info full">
+                    <span>ℹ️</span>
+                    <div>
+                      Pilih kavling terlebih dahulu. Harga kesepakatan akan otomatis terisi dari
+                      <b>HARGA_CASH_DASAR</b> di Master Kavling.
+                    </div>
+                  </div>
+
+                  <!-- R8E-1D: Spare Diskon Transaksi Baru -->
+                  <div class="form-field">
+                    <label>Spare Diskon</label>
+                    <select id="trxSpareDiskonAktif" onchange="handleSpareDiskonInputTHS()">
+                      <option value="TIDAK">Tidak Pakai Spare Diskon</option>
+                      <option value="YA">Pakai Spare Diskon</option>
+                    </select>
+                    <div class="field-help">
+                      Jika aktif, basis 80% Nuansa dan 20% Fee Agency memakai harga setelah spare diskon.
+                    </div>
+                  </div>
+
+                  <div class="form-field">
+                    <label>Nominal Spare Diskon</label>
+                    <div class="rupiah-input-wrap">
+                      <span class="rupiah-prefix">Rp</span>
+                      <input
+                        id="trxSpareDiskonNominal"
+                        type="text"
+                        value="0"
+                        autocomplete="off"
+                        inputmode="numeric"
+                        placeholder="0"
+                        oninput="handleSpareDiskonInputTHS(this)"
+                        required
+                      >
+                    </div>
+                  </div>
+
+                  <div class="form-field full">
+                    <label>Catatan Spare Diskon</label>
+                    <textarea
+                      id="trxCatatanSpareDiskon"
+                      rows="2"
+                      placeholder="Contoh: Paket promo / approval manager / spare diskon developer"
+                      oninput="updateTransactionSummary()"
+                    ></textarea>
+                  </div>
+
+                  <div class="form-field full">
+                    <div id="trxSpareDiskonInfo" class="field-help">
+                      Spare diskon belum aktif. Harga memakai pricelist default dari Master Kavling.
+                    </div>
+                  </div>
+
+                  <div class="form-field">
+                    <label>Status Pembayaran <span class="required">*</span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">🏷️</span>
+                      <select id="trxPaymentStatus" required>
+                        <option value="">Pilih status</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="form-field">
+                    <label>Metode Bayar <span class="required">*</span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">💳</span>
+                      <select id="trxMetodeBayar" required>
+                        <option value="">Pilih metode</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="form-field full">
+                    <label>Rekening Tujuan Developer</label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">🏦</span>
+                      <select id="trxIdRekening">
+                        <option value="">Pilih rekening tujuan</option>
+                      </select>
+                    </div>
+                    <div class="field-help">Wajib untuk Transfer / Debit / QRIS. Cash boleh kosong.</div>
+                  </div>
+
+                  <div class="form-field">
+                    <label>Tanggal Bayar <span class="required">*</span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon">📅</span>
+                      <input id="trxTanggalBayar" type="date" required>
+                    </div>
+                  </div>
+
+                  <div class="form-field">
+                    <label>Harga Kesepakatan <span class="required">*</span></label>
+                    <div class="rupiah-input-wrap">
+                      <span class="rupiah-prefix">Rp</span>
+                      <input
+                        id="trxHargaKesepakatan"
+                        type="text"
+                        inputmode="numeric"
+                        placeholder="0"
+                        oninput="handleHargaKesepakatanInput(this)"
+                        required
+                      >
+                      <span id="trxHargaBadge" class="trx-price-badge">Default</span>
+                    </div>
+                    <!-- <div class="field-help">Default dari Master Kavling. Bisa diedit jika ada kesepakatan khusus.</div> -->
+                    <div id="trxHargaKesepakatanHelp" class="field-help">
+                      Default dari Master Kavling. Bisa diedit jika ada kesepakatan khusus.
+                    </div>
+                  </div>
+
+                  <div class="form-field">
+                    <label>Nominal Bayar <span class="required">*</span></label>
+                    <div class="rupiah-input-wrap">
+                      <span class="rupiah-prefix">Rp</span>
+                      <input
+                        id="trxNominalBayar"
+                        type="text"
+                        inputmode="numeric"
+                        placeholder="0"
+                        oninput="handleNominalBayarInput(this)"
+                        required
+                      >
+                    </div>
+                  </div>
+
+                  <div class="trx-sisa-preview">
+                    <div class="label">Sisa Yang Harus Dibayar</div>
+                    <div id="trxSisaBayarPreview" class="value">Rp 0</div>
+                  </div>
+
+                  <div class="form-field full">
+                    <label>Catatan</label>
+                    <div class="input-icon-wrap textarea-wrap">
+                      <span class="input-icon">📝</span>
+                      <textarea id="trxCatatan" rows="3" placeholder="Catatan tambahan jika ada (opsional)"></textarea>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- =========================
+              SECTION 3: RINGKASAN TRANSAKSI
+            ========================== -->
+            <!-- <div class="trx-pro-summary-card"> -->
+            <div class="trx-pro-summary-card trx-step-panel" data-trx-step="3">
+              <div class="trx-pro-summary-title">
+                <span>🧾</span>
+                <div>Ringkasan Transaksi</div>
+              </div>
+
+            <!-- R2B PREMIUM REVIEW -->
+            <div class="trx-review-premium" id="trxReviewPremiumTHS">
+              <div class="trx-review-hero">
+                <div>
+                  <div class="trx-review-eyebrow">Review Final</div>
+                  <div class="trx-review-title">Cek ulang sebelum simpan</div>
+                  <div class="trx-review-subtitle">
+                    Pastikan buyer, kavling, harga deal, dan nominal pembayaran sudah benar.
+                  </div>
+                </div>
+                <div class="trx-review-icon">✓</div>
+              </div>
+
+              <div class="trx-review-grid">
+                <div class="trx-review-card">
+                  <div class="trx-review-card-head">
+                    <span class="trx-review-card-icon green">👤</span>
+                    <div>
+                      <strong>Buyer</strong>
+                      <small>Data pembeli</small>
+                    </div>
+                  </div>
+
+                  <div class="trx-review-row">
+                    <span>Nama</span>
+                    <strong id="reviewBuyerNameTHS">-</strong>
+                  </div>
+                  <div class="trx-review-row">
+                    <span>No HP</span>
+                    <strong id="reviewBuyerPhoneTHS">-</strong>
+                  </div>
+                  <div class="trx-review-row">
+                    <span>Sumber</span>
+                    <strong id="reviewBuyerSourceTHS">-</strong>
+                  </div>
+                  <div class="trx-review-row">
+                    <span>Agency</span>
+                    <strong id="reviewAgencyTHS">-</strong>
+                  </div>
+                </div>
+
+                <div class="trx-review-card">
+                  <div class="trx-review-card-head">
+                    <span class="trx-review-card-icon blue">🏘️</span>
+                    <div>
+                      <strong>Kavling</strong>
+                      <small>Unit yang dipilih</small>
+                    </div>
+                  </div>
+
+                  <div class="trx-review-row">
+                    <span>Kavling</span>
+                    <strong id="reviewKavlingTHS">-</strong>
+                  </div>
+                  <div class="trx-review-row">
+                    <span>Status</span>
+                    <strong id="reviewPaymentStatusTHS">-</strong>
+                  </div>
+                  <div class="trx-review-row">
+                    <span>Tanggal</span>
+                    <strong id="reviewTanggalTHS">-</strong>
+                  </div>
+                  <div class="trx-review-row">
+                    <span>Metode</span>
+                    <strong id="reviewMetodeTHS">-</strong>
+                  </div>
+                </div>
+
+                <div class="trx-review-card trx-review-card-wide">
+                  <div class="trx-review-card-head">
+                    <span class="trx-review-card-icon gold">💰</span>
+                    <div>
+                      <strong>Pembayaran</strong>
+                      <small>Harga deal dan nominal masuk</small>
+                    </div>
+                  </div>
+
+                  <div class="trx-review-money-grid">
+                    <div>
+                      <span>Harga Deal</span>
+                      <strong id="reviewHargaDealTHS">Rp 0</strong>
+                    </div>
+                    <div>
+                      <span>Nominal Bayar</span>
+                      <strong id="reviewNominalBayarTHS">Rp 0</strong>
+                    </div>
+                    <div>
+                      <span>Sisa Bayar</span>
+                      <strong id="reviewSisaBayarTHS">Rp 0</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="trx-review-checklist">
+                <div class="trx-review-check-title">Checklist operator</div>
+
+                <label class="trx-review-check">
+                  <input type="checkbox" id="trxCheckBuyerTHS">
+                  <span>Data buyer sudah benar.</span>
+                </label>
+
+                <label class="trx-review-check">
+                  <input type="checkbox" id="trxCheckKavlingTHS">
+                  <span>Kavling dan status pembayaran sudah sesuai.</span>
+                </label>
+
+                <label class="trx-review-check">
+                  <input type="checkbox" id="trxCheckNominalTHS">
+                  <span>Harga deal dan nominal bayar sudah dicek.</span>
+                </label>
+              </div>
+            </div>
+
+              <div class="trx-pro-summary-grid">
+                <div class="trx-summary-item">
+                  <span class="summary-icon blue">🏘️</span>
+                  <div>
+                    <small>Kavling</small>
+                    <strong id="trxSummaryKavling">Belum dipilih</strong>
+                  </div>
+                </div>
+
+                <div class="trx-summary-item">
+                  <span class="summary-icon green">💵</span>
+                  <div>
+                    <small>Harga Kesepakatan</small>
+                    <strong id="trxSummaryHarga">Rp 0</strong>
+                  </div>
+                </div>
+
+                <div class="trx-summary-item">
+                  <span class="summary-icon indigo">💳</span>
+                  <div>
+                    <small>Nominal Bayar</small>
+                    <strong id="trxSummaryBayar">Rp 0</strong>
+                  </div>
+                </div>
+
+                <div class="trx-summary-item">
+                  <span class="summary-icon purple">🕒</span>
+                  <div>
+                    <small>Sisa Bayar</small>
+                    <strong id="trxSummarySisa">Rp 0</strong>
+                  </div>
+                </div>
+
+                <div class="trx-summary-item">
+                  <span class="summary-icon orange">🏷️</span>
+                  <div>
+                    <small>Status Pembayaran</small>
+                    <strong id="trxSummaryStatus">-</strong>
+                  </div>
+                </div>
+              </div>
+
+              <button id="trxSubmitButton" type="submit" class="trx-pro-submit-button">
+                💾 Simpan Transaksi
+              </button>
+            </div>
+
+            <!-- R2A MOBILE STEP ACTIONS -->
+            <div class="trx-mobile-step-actions" id="trxMobileStepActions">
+              <button type="button" class="trx-step-back" onclick="prevInputTrxStepTHS()">
+                Kembali
+              </button>
+
+              <button type="button" class="trx-step-next" onclick="nextInputTrxStepTHS()">
+                Lanjut
+              </button>
+            </div>
+
+          </form>
+        </div>
+      </section>
+
+      <section id="page-detail-transaksi" class="page hidden">
+        <div class="section">
+          <div class="section-title">Detail Transaksi</div>
+
+          <div class="filters">
+            <input
+              id="transactionSearchInput"
+              type="text"
+              placeholder="Cari nama buyer, no HP, ID kavling, blok, status..."
+              oninput="renderTransactionList()"
+            >
+
+            <select id="transactionStatusFilter" onchange="renderTransactionList()">
+              <option value="">Semua Status Bayar</option>
+              <option value="BF">BF</option>
+              <option value="DP">DP</option>
+              <option value="Lunas">Lunas</option>
+            </select>
+
+            <select id="transactionActiveFilter" onchange="renderTransactionList()">
+              <option value="">Semua Status Transaksi</option>
+              <option value="Aktif">Aktif</option>
+              <option value="Closed - Upgrade">Closed - Upgrade</option>
+              <option value="Closed - Refund">Closed - Refund</option>
+              <option value="Closed - Mutasi">Closed - Mutasi</option>
+            </select>
+          </div>
+
+          <div style="display:flex; gap:10px; margin-bottom:14px;">
+            <button class="refresh-button" onclick="loadTransactionList()">Refresh Transaksi</button>
+          </div>
+
+          <div id="transactionListCount" class="muted" style="margin-bottom: 10px;"></div>
+
+          <div id="transactionList"></div>
+        </div>
+
+        <div id="transactionDetailPanel" class="section hidden">
+          <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
+            <div>
+              <div class="section-title">Rincian Transaksi</div>
+              <div class="muted" id="detailSubTitle"></div>
+            </div>
+
+            <button class="small-button" onclick="closeTransactionDetail()">Tutup</button>
+          </div>
+
+          <div id="transactionDetailContent"></div>
+        </div>
+      </section>
+
+      <!-- PAGES FINANCE SECTION -->
+      <section id="page-finance-validation" class="page hidden">
+        <div class="section">
+          <div class="section-title">Validasi Finance</div>
+          <div class="muted" style="margin-bottom:14px;">
+            Validasi pembayaran dari operator. Dashboard Manager hanya menghitung pembayaran yang sudah Approved.
+          </div>
+
+          <div id="financeValidationAlert" class="alert hidden"></div>
+
+          <div class="filters">
+            <input
+              id="financeValidationSearchInput"
+              type="text"
+              placeholder="Cari buyer, kavling, no HP, rekening, agency..."
+              oninput="renderFinanceValidationList()"
+            >
+
+            <select id="financeValidationStatusFilter" onchange="renderFinanceValidationList()">
+              <option value="Pending">Pending</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+              <option value="">Semua Validasi</option>
+            </select>
+
+            <button class="refresh-button" onclick="loadFinanceValidationList()">Refresh</button>
+          </div>
+
+          <div class="batch-action-row">
+            <button type="button" class="small-button secondary" onclick="toggleAllFinanceCheckboxes(true)">
+              Checklist Semua
+            </button>
+
+            <button type="button" class="small-button secondary" onclick="toggleAllFinanceCheckboxes(false)">
+              Uncheck Semua
+            </button>
+
+            <button type="button" class="small-button" onclick="submitBatchFinanceApproval()">
+              Approve Terpilih
+            </button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div id="financeValidationCount" class="muted" style="margin-bottom:12px;"></div>
+          <div id="financeValidationList"></div>
+        </div>
+      </section>
+
+      <!-- PAGES DETAILS KAVLING -->
+      <section id="page-detail-kavling" class="page hidden">
+        <div class="section">
+          <div class="section-title">Detail Kavling / Timeline Pembayaran</div>
+
+          <div id="kavlingDetailAlert" class="alert hidden"></div>
+
+          <div class="filters">
+            <input
+              id="kavlingDetailSearchInput"
+              type="text"
+              placeholder="Cari kavling, buyer, no HP, blok/no..."
+              oninput="renderKavlingDetailOptions()"
+            >
+
+            <select id="kavlingDetailSelect" onchange="loadKavlingDetail()">
+              <option value="">Memuat kavling...</option>
+            </select>
+
+            <button class="refresh-button" onclick="loadKavlingDetailOptions()">Refresh</button>
+          </div>
+
+          
+        </div>
+
+        <div id="kavlingDetailPanel" class="section hidden">
+          <div class="detail-card-top">
+            <div>
+              <div class="section-title" id="kavlingDetailTitle">Detail Kavling</div>
+              <div class="muted" id="kavlingDetailSubtitle"></div>
+            </div>
+            <div id="kavlingDetailStatusBadge"></div>
+          </div>
+
+          <div id="kavlingDetailContent"></div>
+        </div>
+      </section>
+
+      <!-- // SECTION DETAIL Buyer // -->
+      <section id="page-detail-buyer" class="page hidden">
+        <div class="section">
+          <div class="section-title">Detail Buyer / Multi Kavling</div>
+
+          <div id="buyerDetailAlert" class="alert hidden"></div>
+
+          <div class="filters">
+            <input
+              id="buyerDetailSearchInput"
+              type="text"
+              placeholder="Cari nama buyer, NIK, no HP, agency, marketing..."
+              oninput="renderBuyerDetailOptions()"
+            >
+
+            <select id="buyerDetailSelect" onchange="loadBuyerDetail()">
+              <option value="">Memuat buyer...</option>
+            </select>
+
+            <button class="refresh-button" onclick="loadBuyerDetailOptions()">Refresh</button>
+          </div>
+        </div>
+
+        <div id="buyerDetailPanel" class="section hidden">
+          <div class="detail-card-top">
+            <div>
+              <div class="section-title" id="buyerDetailTitle">Detail Buyer</div>
+              <div class="muted" id="buyerDetailSubtitle"></div>
+            </div>
+            <div id="buyerDetailBadge"></div>
+          </div>
+
+          <div id="buyerDetailContent"></div>
+        </div>
+      </section>
+
+      <!-- PAGES UPGRADE TRANSAKSI -->
+      <section id="page-upgrade-transaksi" class="page hidden">
+        <div class="section">
+          <div class="section-title">Tambah Pembayaran</div>
+
+          <div id="upgradeAlert" class="alert hidden"></div>
+
+          <form id="upgradeForm" onsubmit="submitUpgradeTransactionForm(event)">
+            <div class="form-grid">
+              <div class="form-field full">
+                <label>Pilih Transaksi Aktif</label>
+                <select id="upgradeIdTransaksi" required onchange="onUpgradeTransactionChange()">
+                  <option value="">Memuat transaksi aktif...</option>
+                </select>
+                <div class="field-help">Hanya transaksi aktif dengan status BF / DP yang bisa di-upgrade.</div>
+              </div>
+              <div class="form-field full">
+                <div id="trxHargaDealPreviewTHS">
+                  <div class="muted">Pilih kavling untuk melihat simulasi harga deal.</div>
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label>Status Sekarang</label>
+                <input id="upgradeCurrentStatus" type="text" readonly>
+              </div>
+
+              <div class="form-field">
+                <label>Status Otomatis Setelah Bayar</label>
+                <input id="upgradeNewPaymentStatus" type="text" readonly placeholder="Otomatis dihitung sistem">
+              </div>
+
+              <div class="form-field">
+                <label>Harga Kesepakatan</label>
+                <input id="upgradeHargaKesepakatan" type="text" readonly>
+              </div>
+
+              <div class="form-field">
+                <label>Total Bayar Sebelumnya</label>
+                <input id="upgradeTotalBayarSebelumnya" type="text" readonly>
+              </div>
+
+              <div class="form-field">
+                <label>Nominal Bayar Tambahan</label>
+                <input
+                  id="upgradeNominalBayar"
+                  type="text"
+                  inputmode="numeric"
+                  placeholder="Contoh: 20.000.000"
+                  required
+                  oninput="formatRupiahInput(this); calculateUpgradeSisa();"
+                >
+              </div>
+
+              <div class="form-field">
+                <label>Estimasi Sisa Bayar</label>
+                <input id="upgradeSisaBayar" type="text" readonly>
+              </div>
+
+              <div class="form-field full">
+                <div id="upgradeHargaDealPanelTHS"></div>
+              </div>
+
+              <div class="form-field">
+                <label>Metode Bayar</label>
+                <select id="upgradeMetodeBayar" required>
+                  <option value="">Pilih metode</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Transfer">Transfer</option>
+                  <option value="Debit">Debit</option>
+                  <option value="QRIS">QRIS</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label>Rekening Tujuan Developer</label>
+                <select id="upgradeIdRekening">
+                  <option value="">Pilih rekening tujuan</option>
+                </select>
+                <div class="field-help">Wajib untuk Transfer / Debit / QRIS. Cash boleh kosong.</div>
+              </div>
+
+              <div class="form-field">
+                <label>Tanggal Bayar</label>
+                <input id="upgradeTanggalBayar" type="date" required>
+              </div>
+
+              <div class="form-field full">
+                <label>Catatan</label>
+                <textarea id="upgradeCatatan" rows="3" placeholder="Contoh: Upgrade BF ke DP, pembayaran tambahan via transfer."></textarea>
+              </div>
+            </div>
+
+            <button id="upgradeSubmitButton" type="submit" class="submit-button">
+              Simpan Pembayaran Tambahan
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- PAGES REVISI HARGA DEAL -->
+      <section id="page-revisi-harga-deal" class="page hidden">
+        <div class="section">
+          <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+            <div>
+              <div class="section-title">Revisi Harga Deal</div>
+              <div class="muted">
+                Digunakan untuk revisi harga deal setelah DP / SPK. Revisi ini akan memotong fee agency, bukan bagian minimal Nuansa.
+              </div>
+            </div>
+
+            <button class="refresh-button" onclick="loadRevisiHargaDealOptionsTHS()">
+              Refresh Data
+            </button>
+          </div>
+
+          <div id="revisiHargaDealAlert" class="alert hidden"></div>
+
+          <div class="form-grid" style="margin-top:16px;">
+            <div class="form-field full">
+              <label>Pilih Kavling / Buyer Final SPK</label>
+              <select id="revisiHargaDealSelect" onchange="onRevisiHargaDealChangeTHS()">
+                <option value="">Memuat data...</option>
+              </select>
+              <div class="field-help">
+                Hanya kavling dengan status harga Final SPK / Revisi Deal yang tampil.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="revisiHargaDealContextBox"></div>
+
+        <form id="revisiHargaDealForm" class="section hidden" onsubmit="submitRevisiHargaDealFormTHS(event)">
+          <div class="section-title">Form Revisi Harga Deal</div>
+
+          <div class="form-grid">
+            <div class="form-field">
+              <label>Harga Deal Baru</label>
+              <input
+                id="revisiHargaDealBaru"
+                type="text"
+                inputmode="numeric"
+                placeholder="Masukkan harga deal baru"
+                oninput="formatRupiahInput(this); previewRevisiHargaDealTHS();"
+                required
+              >
+              <div class="field-help" id="revisiHargaDealMinHelp">
+                Minimal aman mengikuti 80% pricelist.
+              </div>
+            </div>
+
+            <!-- R8E-1F: Spare Diskon Revisi Harga Deal -->
+            <div class="form-field">
+              <label>Spare Diskon</label>
+              <select id="revisiSpareDiskonAktif" onchange="handleRevisiSpareDiskonChangeTHS()">
+                <option value="TIDAK">Tidak Pakai Spare Diskon</option>
+                <option value="YA">Pakai Spare Diskon</option>
+              </select>
+              <div class="field-help">
+                Jika aktif, dasar hitung 80% Nuansa dan 20% Fee Agency memakai harga setelah spare diskon.
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label>Nominal Spare Diskon</label>
+              <div class="rupiah-input-wrap">
+                <span class="rupiah-prefix">Rp</span>
+                <input
+                  id="revisiSpareDiskonNominal"
+                  type="text"
+                  inputmode="numeric"
+                  placeholder="0"
+                  oninput="handleRevisiSpareDiskonNominalInputTHS(this)"
+                >
+              </div>
+            </div>
+
+            <div class="form-field full">
+              <label>Catatan Spare Diskon</label>
+              <textarea
+                id="revisiCatatanSpareDiskon"
+                rows="2"
+                placeholder="Contoh: spare diskon approval manager / promo khusus / diskon developer"
+                oninput="previewRevisiHargaDealTHS()"
+              ></textarea>
+            </div>
+
+            <div class="form-field full">
+              <div id="revisiSpareDiskonInfo" class="field-help">
+                Spare diskon belum aktif.
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label>Disetujui Oleh</label>
+              <input
+                id="revisiHargaDealApprovedBy"
+                type="text"
+                placeholder="Contoh: Manager / Owner / Agency"
+                required
+              >
+            </div>
+
+            <div class="form-field full">
+              <label>Alasan Revisi</label>
+              <textarea
+                id="revisiHargaDealAlasan"
+                rows="3"
+                placeholder="Contoh: Diskon pelunasan dari agency / penyesuaian closing buyer."
+                required
+              ></textarea>
+            </div>
+          </div>
+
+          <div id="revisiHargaDealPreview" style="margin-top:16px;"></div>
+
+          <button id="revisiHargaDealSubmitButton" type="submit" class="submit-button">
+            Simpan Revisi Harga Deal
+          </button>
+        </form>
+      </section>
+
+      <!-- REFUND & VOID PAGES BARU -->
+      <section id="page-refund" class="page hidden">
+        <div class="section">
+          <div class="section-title">Void / Refund & Mutasi</div>
+          <div class="muted" style="margin-bottom:14px;">
+            Kelola pembatalan transaksi, refund total, refund sebagian, dan nantinya mutasi kavling.
+          </div>
+
+          <div class="refund-tabs">
+            <button type="button" class="refund-tab active" onclick="showRefundTab('void', this)">
+              Void Transaksi
+            </button>
+
+            <button type="button" class="refund-tab" onclick="showRefundTab('refund-total', this)">
+              Refund Total
+            </button>
+
+            <button type="button" class="refund-tab" onclick="showRefundTab('refund-partial', this)">
+              Refund Sebagian
+            </button>
+
+            <button type="button" class="refund-tab" onclick="showRefundTab('mutasi', this)">
+              Mutasi Unit
+            </button>
+          </div>
+        </div>
+
+        <div id="refund-tab-void" class="refund-tab-panel">
+          <!-- FORM VOID TRANSAKSI PINDAHKAN KE SINI -->
+          <div class="section">
+            <!-- PILIHAN VOID -->
+            <div class="section-title">Void Transaksi / Pembatalan Transaksi</div>
+            <div class="muted" style="margin-bottom:14px;">
+              Gunakan fitur ini untuk membatalkan transaksi salah input, data test, atau duplicate tanpa menghapus data dari Google Sheet.
+            </div>
+
+            <div id="voidAlert" class="alert hidden"></div>
+
+            <!-- FORM VOID -->
+            <form id="voidForm" onsubmit="submitVoidTransactionForm(event)">
+              <div class="form-grid">
+                <div class="form-field full">
+                  <label>Pilih Transaksi</label>
+                  <select id="voidIdTransaksi" required onchange="onVoidTransactionChange()">
+                    <option value="">Memuat transaksi...</option>
+                  </select>
+                  <div class="field-help">Menampilkan transaksi yang masih aktif/valid dan belum void/refund.</div>
+                </div>
+
+                <div class="form-field">
+                  <label>Buyer</label>
+                  <input id="voidBuyer" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Kavling</label>
+                  <input id="voidKavling" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Status Bayar</label>
+                  <input id="voidPaymentStatus" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Nominal Bayar</label>
+                  <input id="voidNominalBayar" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Metode / Rekening</label>
+                  <input id="voidMetodeRekening" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Tanggal Bayar</label>
+                  <input id="voidTanggalBayar" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Alasan Void</label>
+                  <select id="voidReason" required>
+                    <option value="">Pilih alasan</option>
+                    <option value="Void - Error">Void - Error</option>
+                    <option value="Void - Test">Void - Test</option>
+                    <option value="Void - Duplicate">Void - Duplicate</option>
+                    <option value="Void - Lainnya">Void - Lainnya</option>
+                  </select>
+                </div>
+
+                <div class="form-field full">
+                  <label>Catatan Void</label>
+                  <textarea id="voidCatatan" rows="3" placeholder="Contoh: Salah input nominal / data testing / duplicate submit." required></textarea>
+                </div>
+              </div>
+
+              <button id="voidSubmitButton" type="submit" class="submit-button danger-button">
+                Void Transaksi
+              </button>
+            </form>
+            <!-- END FORM VOID -->
+            <!-- END PILIHAN VOIDE -->
+          </div>
+        </div>
+
+        <div id="refund-tab-refund-total" class="refund-tab-panel hidden">
+          <!-- FORM REFUND TOTAL PINDAHKAN KE SINI -->
+          <div class="section">
+            <!-- PILIHAN REFUND TOTAL -->
+            <div class="section-title">Refund Total MVP</div>
+            <div class="muted" style="margin-bottom:14px;">
+              Gunakan fitur ini jika buyer batal total untuk satu kavling. Sistem akan menutup transaksi kavling tersebut dan mengembalikan status kavling menjadi Available.
+            </div>
+
+            <div id="refundTotalAlert" class="alert hidden"></div>
+
+            <form id="refundTotalForm" onsubmit="submitRefundTotalForm(event)">
+              <div class="form-grid">
+                <div class="form-field full">
+                  <label>Pilih Kavling / Transaksi Aktif</label>
+                  <select id="refundTotalIdKavling" required onchange="onRefundTotalKavlingChange()">
+                    <option value="">Memuat data refund...</option>
+                  </select>
+                  <div class="field-help">Hanya menampilkan kavling dengan pembayaran valid/approved.</div>
+                </div>
+
+                <div class="form-field">
+                  <label>Buyer</label>
+                  <input id="refundTotalBuyer" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Kavling</label>
+                  <input id="refundTotalKavling" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Total Bayar Valid</label>
+                  <input id="refundTotalPaid" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Harga Deal</label>
+                  <input id="refundTotalHargaDeal" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Nominal Refund</label>
+                  <input
+                    id="refundTotalNominal"
+                    type="text"
+                    inputmode="numeric"
+                    placeholder="Contoh: 10.000.000"
+                    oninput="formatRupiahInput(this)"
+                    required
+                  >
+                  <div class="field-help">Boleh sama dengan total bayar, atau nominal setelah potongan.</div>
+                </div>
+
+                <div class="form-field">
+                  <label>Metode Refund</label>
+                  <select id="refundTotalMetode" required>
+                    <option value="">Pilih metode refund</option>
+                    <option value="Transfer">Transfer</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Potong Internal">Potong Internal</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label>Tanggal Refund</label>
+                  <input id="refundTotalTanggal" type="date" required>
+                </div>
+
+                <div class="form-field">
+                  <label>Alasan Refund</label>
+                  <select id="refundTotalReason" required>
+                    <option value="">Pilih alasan</option>
+                    <option value="Buyer Batal">Buyer Batal</option>
+                    <option value="Tidak Lanjut Pembayaran">Tidak Lanjut Pembayaran</option>
+                    <option value="Kesepakatan Batal">Kesepakatan Batal</option>
+                    <option value="Lainnya">Lainnya</option>
+                  </select>
+                </div>
+
+                <div class="form-field full">
+                  <label>Catatan Refund</label>
+                  <textarea id="refundTotalCatatan" rows="3" placeholder="Contoh: Buyer batal, refund setelah potongan administrasi." required></textarea>
+                </div>
+              </div>
+
+              <button id="refundTotalSubmitButton" type="submit" class="submit-button danger-button">
+                Proses Refund Total
+              </button>
+            </form>
+          <!-- END PILIHAN REFUND TOTAL -->
+          </div>
+        </div>
+
+        <div id="refund-tab-refund-partial" class="refund-tab-panel hidden">
+          <!-- FORM REFUND SEBAGIAN PINDAHKAN KE SINI -->
+          <div class="section">
+            <!-- PILIHAN REFUND SEBAGIAN -->
+            <div class="section-title">Refund Sebagian MVP</div>
+            <div class="muted" style="margin-bottom:14px;">
+              Gunakan fitur ini jika sebagian uang buyer dikembalikan, tetapi transaksi kavling tetap berjalan.
+            </div>
+
+            <div id="refundPartialAlert" class="alert hidden"></div>
+
+            <form id="refundPartialForm" onsubmit="submitRefundPartialForm(event)">
+              <div class="form-grid">
+                <div class="form-field full">
+                  <label>Pilih Kavling / Transaksi Aktif</label>
+                  <select id="refundPartialIdKavling" required onchange="onRefundPartialKavlingChange()">
+                    <option value="">Memuat data refund sebagian...</option>
+                  </select>
+                  <div class="field-help">Hanya menampilkan kavling dengan pembayaran valid/approved.</div>
+                </div>
+
+                <div class="form-field">
+                  <label>Buyer</label>
+                  <input id="refundPartialBuyer" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Kavling</label>
+                  <input id="refundPartialKavling" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Total Bayar Valid</label>
+                  <input id="refundPartialPaid" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Harga Deal</label>
+                  <input id="refundPartialHargaDeal" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Nominal Refund Sebagian</label>
+                  <input
+                    id="refundPartialNominal"
+                    type="text"
+                    inputmode="numeric"
+                    placeholder="Contoh: 5.000.000"
+                    oninput="formatRupiahInput(this); calculateRefundPartialPreview();"
+                    required
+                  >
+                  <div class="field-help">Nominal ini akan mengurangi total uang masuk buyer.</div>
+                </div>
+
+                <div class="form-field">
+                  <label>Estimasi Total Bayar Setelah Refund</label>
+                  <input id="refundPartialAfterPaid" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Estimasi Status Setelah Refund</label>
+                  <input id="refundPartialAfterStatus" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Metode Refund</label>
+                  <select id="refundPartialMetode" required>
+                    <option value="">Pilih metode refund</option>
+                    <option value="Transfer">Transfer</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Potong Internal">Potong Internal</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label>Tanggal Refund</label>
+                  <input id="refundPartialTanggal" type="date" required>
+                </div>
+
+                <div class="form-field">
+                  <label>Alasan Refund</label>
+                  <select id="refundPartialReason" required>
+                    <option value="">Pilih alasan</option>
+                    <option value="Refund Sebagian">Refund Sebagian</option>
+                    <option value="Koreksi Pembayaran">Koreksi Pembayaran</option>
+                    <option value="Kesepakatan Potongan">Kesepakatan Potongan</option>
+                    <option value="Lainnya">Lainnya</option>
+                  </select>
+                </div>
+
+                <div class="form-field full">
+                  <label>Catatan Refund</label>
+                  <textarea id="refundPartialCatatan" rows="3" placeholder="Contoh: Refund sebagian sesuai kesepakatan buyer." required></textarea>
+                </div>
+              </div>
+
+              <button id="refundPartialSubmitButton" type="submit" class="submit-button danger-button">
+                Proses Refund Sebagian
+              </button>
+            </form>
+            <!-- END PILIHAN REFUND SEBAGIAN -->
+          </div>
+        </div>
+
+        <div id="refund-tab-mutasi" class="refund-tab-panel hidden">
+          <!-- FORM MUTASI UNIT PINDAHKAN KE SINI -->
+          <div class="section">
+            <div class="section-title">Mutasi Unit MVP</div>
+            <div class="muted" style="margin-bottom:14px;">
+              Gunakan fitur ini jika buyer pindah dari kavling lama ke kavling baru. Pembayaran valid/approved akan dipindahkan ke kavling baru.
+            </div>
+
+            <div id="mutasiAlert" class="alert hidden"></div>
+
+            <form id="mutasiForm" onsubmit="submitMutasiForm(event)">
+              <div class="form-grid">
+                <div class="form-field full">
+                  <label>Pilih Kavling Lama</label>
+                  <select id="mutasiOldKavling" required onchange="onMutasiOldKavlingChange()">
+                    <option value="">Memuat kavling lama...</option>
+                  </select>
+                  <div class="field-help">Hanya menampilkan kavling yang punya pembayaran valid/approved.</div>
+                </div>
+
+                <div class="form-field">
+                  <label>Buyer</label>
+                  <input id="mutasiBuyer" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Kavling Lama</label>
+                  <input id="mutasiOldKavlingInfo" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Total Bayar Valid</label>
+                  <input id="mutasiTotalPaid" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Harga Deal Lama</label>
+                  <input id="mutasiOldHargaDeal" type="text" readonly>
+                </div>
+
+                <div class="form-field full">
+                  <label>Pilih Kavling Baru</label>
+                  <select id="mutasiNewKavling" required onchange="onMutasiNewKavlingChange()">
+                    <option value="">Memuat kavling baru...</option>
+                  </select>
+                  <div class="field-help">Hanya menampilkan kavling Available / Hold.</div>
+                </div>
+
+                <div class="form-field">
+                  <label>Kavling Baru</label>
+                  <input id="mutasiNewKavlingInfo" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Harga Deal Baru</label>
+                  <input
+                    id="mutasiNewHargaDeal"
+                    type="text"
+                    inputmode="numeric"
+                    placeholder="Contoh: 200.000.000"
+                    oninput="formatRupiahInput(this); calculateMutasiPreview();"
+                    required
+                  >
+                  <div class="field-help">Isi harga kesepakatan untuk kavling baru.</div>
+                </div>
+
+                <div class="form-field">
+                  <label>Estimasi Status Kavling Baru</label>
+                  <input id="mutasiNewStatus" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Estimasi Sisa Bayar Baru</label>
+                  <input id="mutasiNewSisaBayar" type="text" readonly>
+                </div>
+
+                <div class="form-field">
+                  <label>Tanggal Mutasi</label>
+                  <input id="mutasiTanggal" type="date" required>
+                </div>
+
+                <div class="form-field">
+                  <label>Alasan Mutasi</label>
+                  <select id="mutasiReason" required>
+                    <option value="">Pilih alasan</option>
+                    <option value="Buyer Ganti Unit">Buyer Ganti Unit</option>
+                    <option value="Upgrade Kavling">Upgrade Kavling</option>
+                    <option value="Downgrade Kavling">Downgrade Kavling</option>
+                    <option value="Kesepakatan Internal">Kesepakatan Internal</option>
+                    <option value="Lainnya">Lainnya</option>
+                  </select>
+                </div>
+
+                <div class="form-field full">
+                  <label>Catatan Mutasi</label>
+                  <textarea id="mutasiCatatan" rows="3" placeholder="Contoh: Buyer pindah dari A-1 ke B-5 sesuai kesepakatan." required></textarea>
+                </div>
+              </div>
+
+              <button id="mutasiSubmitButton" type="submit" class="submit-button">
+                Proses Mutasi Unit
+              </button>
+
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>

@@ -1,0 +1,1422 @@
+<script>
+  /**
+   * =========================================================
+   * STAGE 2F.3D.3 — DETAIL TRANSACTION / BUYER CONSUMER
+   * READ-ONLY UI CONSUMER
+   * Version: 2F.3D.3-v1.0.0
+   * =========================================================
+   *
+   * HISTORICAL CONTRACT:
+   * - Transaction consumer uses TRANSACTION SNAPSHOT context,
+   *   NOT current Master Kavling context.
+   * - NUP transaction remains NUP historical Presales Right.
+   * - Existing financial/fee/payment/log renderers are preserved.
+   *
+   * BUYER CONTRACT:
+   * - Buyer portfolio differentiates:
+   *     NUP Presales Rights
+   *     Physical Kavling
+   * - Legacy totalKavling remains in payload for compatibility only.
+   * - Consumer must not label every reference as "Kavling".
+   */
+
+  (function () {
+    "use strict";
+
+    const STATE = {
+      version: "2F.3D.3-v1.0.0",
+      lastTransactionDetail: null,
+      lastBuyerDetail: null,
+      transactionInjectionError: "",
+      buyerInjectionError: "",
+    };
+
+    function txt(value) {
+      return String(value == null ? "" : value).trim();
+    }
+
+    function upper(value) {
+      return txt(value).toUpperCase();
+    }
+
+    function num(value) {
+      if (value === "" || value === null || value === undefined) {
+        return null;
+      }
+
+      const n = Number(value);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    // =====================================================
+    // TRANSACTION HISTORICAL SNAPSHOT HELPERS
+    // =====================================================
+
+    function transactionUnitKind(trx) {
+      const snapshot = upper(trx && trx.unitKindSnapshot);
+
+      if (snapshot === "NUP" || snapshot === "KAVLING") {
+        return snapshot;
+      }
+
+      const domain = upper(trx && trx.transactionDomain);
+
+      if (domain === "NUP_PRESALES") {
+        return "NUP";
+      }
+
+      if (domain === "PHYSICAL_KAVLING") {
+        return "KAVLING";
+      }
+
+      // Read-only compatibility fallback.
+      const legacyType = upper(trx && trx.type);
+
+      const blok = upper(trx && trx.blok);
+
+      const idKavling = upper(trx && trx.idKavling);
+
+      if (
+        legacyType === "NUP" ||
+        blok === "NUP" ||
+        /^THR-NUP-\d+$/i.test(idKavling)
+      ) {
+        return "NUP";
+      }
+
+      return "KAVLING";
+    }
+
+    function transactionDomainLabel(trx) {
+      const kind = transactionUnitKind(trx);
+
+      if (kind === "NUP") {
+        return "Hak Pilih NUP";
+      }
+
+      if (kind === "KAVLING") {
+        return "Kavling Fisik";
+      }
+
+      return "Legacy";
+    }
+
+    function transactionProductLabel(trx) {
+      if (transactionUnitKind(trx) === "NUP") {
+        return "—";
+      }
+
+      return txt(trx && trx.typeNameSnapshot) || txt(trx && trx.type) || "—";
+    }
+
+    function transactionTypeCodeLabel(trx) {
+      if (transactionUnitKind(trx) === "NUP") {
+        return "—";
+      }
+
+      return txt(trx && trx.typeCodeSnapshot) || "—";
+    }
+
+    function transactionLegalLabel(trx) {
+      if (transactionUnitKind(trx) === "NUP") {
+        return "—";
+      }
+
+      return (
+        txt(trx && trx.legalStatusNameSnapshot) ||
+        txt(trx && trx.legalStatusCodeSnapshot) ||
+        "Belum Diklasifikasikan"
+      );
+    }
+
+    function transactionSchemeLabel(trx) {
+      if (transactionUnitKind(trx) === "NUP") {
+        return "—";
+      }
+
+      return txt(trx && trx.priceSchemeIdSnapshot) || "—";
+    }
+
+    function transactionAreaLabel(trx) {
+      if (transactionUnitKind(trx) === "NUP") {
+        return "—";
+      }
+
+      const luas = num(trx && trx.luas);
+
+      return luas === null ? "—" : formatNumber(luas) + " m²";
+    }
+
+    function transactionSnapshotPriceM2(trx) {
+      if (transactionUnitKind(trx) === "NUP") {
+        return null;
+      }
+
+      return num(trx && trx.hargaM2MasterSnapshot);
+    }
+
+    function transactionSnapshotCashBase(trx) {
+      if (transactionUnitKind(trx) === "NUP") {
+        return null;
+      }
+
+      return num(trx && trx.hargaCashDasarSnapshot);
+    }
+
+    function transactionSnapshotSourceLabel(trx) {
+      const source = upper(trx && trx.stage2fResolutionSource);
+
+      if (source === "SNAPSHOT") {
+        return "Historical Snapshot";
+      }
+
+      if (source === "LEGACY_FALLBACK") {
+        return "Legacy Fallback";
+      }
+
+      if (source === "NUP_PRESALES") {
+        return "Historical NUP";
+      }
+
+      return source || "Legacy";
+    }
+
+    function transactionSnapshotStatus(trx) {
+      return txt(trx && trx.stage2fSnapshotStatus) || "—";
+    }
+
+    function transactionSnapshotAt(trx) {
+      return txt(trx && trx.stage2fSnapshotAt) || "—";
+    }
+
+    function transactionSearchText(row) {
+      const values = [
+        row && row.rawSearchText,
+        row && row.idTransaksi,
+        row && row.idKavling,
+        row && row.blokNoKavling,
+        row && row.namaBuyer,
+        row && row.noHpBuyer,
+        row && row.type,
+        row && row.unitKindSnapshot,
+        row && row.typeCodeSnapshot,
+        row && row.typeNameSnapshot,
+        row && row.legalStatusCodeSnapshot,
+        row && row.legalStatusNameSnapshot,
+        row && row.priceSchemeIdSnapshot,
+        row && row.stage2fSnapshotStatus,
+        row && row.transactionDomain,
+        transactionDomainLabel(row),
+        "hak pilih nup",
+        "presales",
+        "kavling fisik",
+      ];
+
+      return values
+        .map(function (v) {
+          return txt(v);
+        })
+        .join(" ")
+        .toLowerCase();
+    }
+
+    // =====================================================
+    // TRANSACTION LIST — SEMANTIC OVERRIDE
+    // =====================================================
+
+    window.renderTransactionList = function renderTransactionListStage2FTHR() {
+      const search =
+        document
+          .getElementById("transactionSearchInput")
+          ?.value.toLowerCase()
+          .trim() || "";
+
+      const paymentStatus =
+        document.getElementById("transactionStatusFilter")?.value || "";
+
+      const activeStatus =
+        document.getElementById("transactionActiveFilter")?.value || "";
+
+      let rows =
+        typeof transactionListData !== "undefined" &&
+        Array.isArray(transactionListData)
+          ? transactionListData.slice()
+          : [];
+
+      rows = rows.filter(function (row) {
+        const matchSearch =
+          !search || transactionSearchText(row).includes(search);
+
+        const matchPayment =
+          !paymentStatus || row.paymentStatus === paymentStatus;
+
+        const matchActive =
+          !activeStatus || row.statusTransaksi === activeStatus;
+
+        return matchSearch && matchPayment && matchActive;
+      });
+
+      const count = document.getElementById("transactionListCount");
+
+      if (count) {
+        const nupCount = rows.filter(function (r) {
+          return transactionUnitKind(r) === "NUP";
+        }).length;
+
+        const physicalCount = rows.filter(function (r) {
+          return transactionUnitKind(r) === "KAVLING";
+        }).length;
+
+        count.innerText =
+          "Menampilkan " +
+          rows.length +
+          " transaksi · " +
+          nupCount +
+          " NUP presales · " +
+          physicalCount +
+          " physical kavling";
+      }
+
+      const container = document.getElementById("transactionList");
+
+      if (!container) return;
+
+      if (!rows.length) {
+        container.innerHTML =
+          '<div class="empty">Belum ada transaksi yang cocok.</div>';
+        return;
+      }
+
+      let html = "";
+
+      rows.forEach(function (row) {
+        const price = getDetailTransaksiPriceSnapshotTHS(row);
+
+        const hargaKesepakatan = Number(
+          row.hargaKesepakatan || price.hargaDealAktif || 0,
+        );
+
+        const nominalBayar = Number(row.nominalBayar || 0);
+
+        const sisaBayar = Number(row.sisaBayar || 0);
+
+        const totalMasuk =
+          hargaKesepakatan > 0
+            ? Math.max(hargaKesepakatan - sisaBayar, nominalBayar)
+            : nominalBayar;
+
+        const progress =
+          hargaKesepakatan > 0
+            ? Math.min(Math.round((totalMasuk / hargaKesepakatan) * 100), 100)
+            : 0;
+
+        const statusBayar = row.paymentStatus || "-";
+
+        const statusDeal = price.statusHargaDeal || "Belum Final";
+
+        const validasiFinance = row.validasiFinance || "Pending";
+
+        const feeFinalText =
+          Number(price.feeFinal || 0) > 0
+            ? "Rp " + formatNumber(price.feeFinal)
+            : "Belum resmi";
+
+        const kind = transactionUnitKind(row);
+
+        const domainText = transactionDomainLabel(row);
+
+        const productText =
+          kind === "NUP"
+            ? "Hak Pilih NUP · Presales"
+            : [
+                transactionProductLabel(row),
+                transactionLegalLabel(row),
+                transactionAreaLabel(row),
+              ]
+                .filter(function (x) {
+                  return x && x !== "—" && x !== "Belum Diklasifikasikan";
+                })
+                .join(" · ");
+
+        html += `
+          <div class="trx-list-r8-card-ths">
+            <div class="trx-list-r8-head-ths">
+              <div>
+                <div class="trx-list-r8-buyer-ths">
+                  ${escapeHtml(row.namaBuyer || "-")}
+                </div>
+
+                <div class="trx-list-r8-meta-ths">
+                  ${escapeHtml(row.idTransaksi || "-")}
+                  ·
+                  ${escapeHtml(row.blokNoKavling || "-")}
+                  ·
+                  ${escapeHtml(row.idKavling || "-")}
+                </div>
+              </div>
+
+              <div class="trx-list-r8-badges-ths">
+                <span class="trx-list-r8-pill-ths trx-list-r8-pill-main-ths">
+                  ${escapeHtml(statusBayar)}
+                </span>
+                <span class="trx-list-r8-pill-ths">
+                  ${escapeHtml(statusDeal)}
+                </span>
+              </div>
+            </div>
+
+            <div class="trx-list-r8-progress-ths">
+              <div class="trx-list-r8-progress-top-ths">
+                <span>Progress pembayaran</span>
+                <strong>${progress}%</strong>
+              </div>
+
+              <div class="trx-list-r8-bar-ths">
+                <div style="width:${progress}%"></div>
+              </div>
+            </div>
+
+            <div class="trx-list-r8-grid-ths">
+              <div class="trx-list-r8-item-ths">
+                <span>No HP</span>
+                <strong>
+                  ${escapeHtml(row.noHpBuyer || "-")}
+                </strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Domain / Produk</span>
+                <strong>
+                  ${escapeHtml(productText || domainText)}
+                </strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Nominal Row</span>
+                <strong>
+                  Rp ${formatNumber(nominalBayar)}
+                </strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Total Masuk</span>
+                <strong>
+                  Rp ${formatNumber(totalMasuk)}
+                </strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Sisa Bayar</span>
+                <strong>
+                  Rp ${formatNumber(sisaBayar)}
+                </strong>
+              </div>
+
+              <div class="trx-list-r8-item-ths">
+                <span>Fee Final</span>
+                <strong>
+                  ${feeFinalText}
+                </strong>
+              </div>
+            </div>
+
+            <div class="trx-list-r8-foot-ths">
+              <div>
+                <span>Agency</span>
+                <strong>
+                  ${escapeHtml(row.namaAgency || "-")}
+                </strong>
+              </div>
+
+              <div>
+                <span>Marketing</span>
+                <strong>
+                  ${escapeHtml(row.namaMarketing || "-")}
+                </strong>
+              </div>
+
+              <div>
+                <span>Validasi</span>
+                <strong>
+                  ${escapeHtml(validasiFinance)}
+                </strong>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="trx-list-r8-btn-ths"
+              onclick="openTransactionDetail('${escapeJs(row.idTransaksi)}')"
+            >
+              Lihat Detail Transaksi
+            </button>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+    };
+
+    // =====================================================
+    // TRANSACTION DETAIL — WRAP LEGACY, ADD SNAPSHOT CARD
+    // =====================================================
+
+    function buildTransactionSnapshotCard(trx) {
+      const kind = transactionUnitKind(trx);
+
+      const hargaM2 = transactionSnapshotPriceM2(trx);
+
+      const cashBase = transactionSnapshotCashBase(trx);
+
+      const contractValid = trx && trx.stage2fContractValid === true;
+
+      const errors = Array.isArray(trx && trx.stage2fContractErrors)
+        ? trx.stage2fContractErrors
+        : [];
+
+      let note = "";
+
+      if (kind === "NUP") {
+        note = `
+        <div class="muted" style="margin-top:12px;">
+          Snapshot ini merekam transaksi historis
+          <strong>NUP / Hak Pilih Buyer</strong>.
+          Product Type, Legalitas, Price Scheme,
+          harga master per m², dan harga dasar
+          physical kavling memang tidak berlaku.
+        </div>
+      `;
+      } else {
+        note = `
+        <div class="muted" style="margin-top:12px;">
+          Context di atas berasal dari
+          <strong>historical transaction snapshot</strong>,
+          bukan current Master Kavling. Perubahan master
+          setelah transaksi tidak mengubah snapshot ini.
+        </div>
+      `;
+      }
+
+      let errorHtml = "";
+
+      if (!contractValid && errors.length) {
+        errorHtml = `
+        <div class="alert alert-error" style="margin-top:12px;">
+          Historical Snapshot Contract Error:
+          ${escapeHtml(
+            errors
+              .map(function (x) {
+                return x.code || x.message || String(x);
+              })
+              .join(" · "),
+          )}
+        </div>
+      `;
+      }
+
+      return `
+      <div
+        id="stage2fTransactionSnapshotCardTHR"
+        class="trx-r8-section-ths"
+      >
+        <div class="trx-r8-section-title-ths">
+          Historical Context Stage 2F
+        </div>
+
+        <div class="detail-grid" style="margin-top:12px;">
+          <div class="detail-item">
+            <div class="detail-label">
+              Domain
+            </div>
+            <div class="detail-value">
+              ${escapeHtml(transactionDomainLabel(trx))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Product Type
+            </div>
+            <div class="detail-value">
+              ${escapeHtml(transactionProductLabel(trx))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Type Code
+            </div>
+            <div class="detail-value">
+              ${escapeHtml(transactionTypeCodeLabel(trx))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Legalitas
+            </div>
+            <div class="detail-value">
+              ${escapeHtml(transactionLegalLabel(trx))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Price Scheme
+            </div>
+            <div class="detail-value">
+              ${escapeHtml(transactionSchemeLabel(trx))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Harga Master / m² Snapshot
+            </div>
+            <div class="detail-value">
+              ${hargaM2 === null ? "—" : "Rp " + formatNumber(hargaM2)}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Harga Cash Dasar Snapshot
+            </div>
+            <div class="detail-value">
+              ${cashBase === null ? "—" : "Rp " + formatNumber(cashBase)}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Snapshot Status
+            </div>
+            <div class="detail-value">
+              ${escapeHtml(transactionSnapshotStatus(trx))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Snapshot At
+            </div>
+            <div class="detail-value">
+              ${escapeHtml(transactionSnapshotAt(trx))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Resolution Source
+            </div>
+            <div class="detail-value">
+              ${escapeHtml(transactionSnapshotSourceLabel(trx))}
+            </div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">
+              Runtime Contract
+            </div>
+            <div class="detail-value">
+              ${contractValid ? "VALID" : "INVALID"}
+            </div>
+          </div>
+        </div>
+
+        ${note}
+        ${errorHtml}
+      </div>
+    `;
+    }
+
+    const legacyRenderTransactionDetail = window.renderTransactionDetail;
+
+    if (typeof legacyRenderTransactionDetail === "function") {
+      window.renderTransactionDetail =
+        function renderTransactionDetailStage2FTHR(result) {
+          STATE.lastTransactionDetail = result || null;
+
+          STATE.transactionInjectionError = "";
+
+          // Preserve legacy pricing/fee/data/log.
+          legacyRenderTransactionDetail.apply(this, arguments);
+
+          try {
+            const trx = result && result.transaksi ? result.transaksi : {};
+
+            const content = document.getElementById("transactionDetailContent");
+
+            if (!content) return;
+
+            const existing = document.getElementById(
+              "stage2fTransactionSnapshotCardTHR",
+            );
+
+            if (existing) {
+              existing.remove();
+            }
+
+            const hero = content.querySelector(".trx-r8-hero-ths");
+
+            if (hero) {
+              hero.insertAdjacentHTML(
+                "afterend",
+                buildTransactionSnapshotCard(trx),
+              );
+            } else {
+              content.insertAdjacentHTML(
+                "afterbegin",
+                buildTransactionSnapshotCard(trx),
+              );
+            }
+
+            const subtitle = content.querySelector(".trx-r8-subtitle-ths");
+
+            if (subtitle) {
+              subtitle.innerText = [
+                trx.idKavling || "-",
+                transactionDomainLabel(trx),
+                trx.namaBuyer || "-",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+            }
+          } catch (error) {
+            STATE.transactionInjectionError =
+              error && error.message ? error.message : String(error || "");
+
+            console.error(
+              "[STAGE 2F.3D.3][TRANSACTION_UI_INJECTION_ERROR]",
+              error,
+            );
+          }
+        };
+    }
+
+    // =====================================================
+    // BUYER HELPERS
+    // =====================================================
+
+    function buyerAssetUnitKind(asset) {
+      const direct = upper(asset && (asset.unitKind || asset.unitKindSnapshot));
+
+      if (direct === "NUP" || direct === "KAVLING") {
+        return direct;
+      }
+
+      const tx =
+        asset && Array.isArray(asset.transaksi) && asset.transaksi.length
+          ? asset.transaksi[0]
+          : null;
+
+      return transactionUnitKind(tx || asset);
+    }
+
+    function buyerAssetDomainLabel(asset) {
+      const kind = buyerAssetUnitKind(asset);
+
+      if (kind === "NUP") {
+        return "Hak Pilih NUP";
+      }
+
+      if (kind === "KAVLING") {
+        return "Kavling Fisik";
+      }
+
+      return "Legacy";
+    }
+
+    function buyerAssetSemanticSubtitle(asset) {
+      const kind = buyerAssetUnitKind(asset);
+
+      if (kind === "NUP") {
+        return [asset.idKavling || "-", "Hak Pilih NUP", "Presales"].join(
+          " · ",
+        );
+      }
+
+      const type = txt(asset.typeNameSnapshot) || txt(asset.type) || "—";
+
+      const legal =
+        txt(asset.legalStatusNameSnapshot) ||
+        txt(asset.legalStatusCodeSnapshot) ||
+        "Belum Diklasifikasikan";
+
+      const luas = num(asset.luas);
+
+      return [
+        asset.idKavling || "-",
+        type,
+        legal,
+        luas === null ? "" : formatNumber(luas) + " m²",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+
+    function buyerOptionPortfolioLabel(row) {
+      const nup = Number(row.totalNupRights || 0);
+
+      const physical = Number(row.totalPhysicalKavling || 0);
+
+      const refs = Number(row.totalAssetReferences || row.totalKavling || 0);
+
+      if (nup > 0 && physical === 0) {
+        return nup + " Hak Pilih NUP";
+      }
+
+      if (physical > 0 && nup === 0) {
+        return physical + " Kavling Fisik";
+      }
+
+      if (physical > 0 || nup > 0) {
+        return physical + " Kavling · " + nup + " NUP";
+      }
+
+      return refs + " Referensi";
+    }
+
+    // =====================================================
+    // BUYER OPTIONS — SEMANTIC OVERRIDE
+    // =====================================================
+
+    window.renderBuyerDetailOptions =
+      function renderBuyerDetailOptionsStage2FTHR() {
+        const select = document.getElementById("buyerDetailSelect");
+
+        const search =
+          document
+            .getElementById("buyerDetailSearchInput")
+            ?.value.toLowerCase()
+            .trim() || "";
+
+        if (!select) return;
+
+        let rows =
+          typeof buyerDetailOptions !== "undefined" &&
+          Array.isArray(buyerDetailOptions)
+            ? buyerDetailOptions.slice()
+            : [];
+
+        rows = rows.filter(function (row) {
+          const combined =
+            row.rawSearchText ||
+            Object.values(row)
+              .map(function (value) {
+                return String(value || "");
+              })
+              .join(" ")
+              .toLowerCase();
+
+          return !search || combined.includes(search);
+        });
+
+        select.innerHTML = '<option value="">Pilih buyer</option>';
+
+        if (!rows.length) {
+          select.innerHTML =
+            '<option value="">Tidak ada buyer yang cocok</option>';
+          return;
+        }
+
+        rows.forEach(function (row) {
+          const label = [
+            row.namaBuyer || "-",
+            row.nikBuyer || "-",
+            "HP: " + (row.noHpBuyer || "-"),
+            "Agency: " + (row.namaAgency || "-"),
+            buyerOptionPortfolioLabel(row),
+          ].join(" | ");
+
+          const option = document.createElement("option");
+
+          option.value = row.idBuyer || "";
+
+          option.textContent = label;
+
+          select.appendChild(option);
+        });
+      };
+
+    // =====================================================
+    // BUYER ASSET CARD — SEMANTIC OVERRIDE
+    // Keeps legacy financial calculations intact.
+    // =====================================================
+
+    window.renderBuyerKavlingCardR8THS =
+      function renderBuyerAssetCardStage2FTHR(kavlingItem) {
+        kavlingItem = kavlingItem || {};
+
+        const paymentList =
+          kavlingItem.transaksi || kavlingItem.transactions || [];
+
+        const blok =
+          kavlingItem.blokNoKavling ||
+          kavlingItem.blokNo ||
+          kavlingItem.noKavling ||
+          kavlingItem.idKavling ||
+          "-";
+
+        const kind = buyerAssetUnitKind(kavlingItem);
+
+        const statusDeal = getBuyerDealStatusTextTHS(kavlingItem);
+
+        const statusDealLower = String(statusDeal || "").toLowerCase();
+
+        const isFinal =
+          statusDealLower.includes("final") ||
+          statusDealLower.includes("revisi") ||
+          statusDealLower.includes("locked");
+
+        const adjusted = Number(
+          kavlingItem.hargaPricelistAdjusted ||
+            kavlingItem.hargaPricelist ||
+            kavlingItem.hargaAcuan ||
+            kavlingItem.hargaKesepakatan ||
+            0,
+        );
+
+        const hargaDealAktif = Number(
+          kavlingItem.hargaDealAktif ||
+            kavlingItem.hargaKesepakatan ||
+            kavlingItem.hargaDeal ||
+            0,
+        );
+
+        const totalMasuk = Number(
+          kavlingItem.totalBayarApproved ||
+            kavlingItem.totalBayar ||
+            kavlingItem.totalMasuk ||
+            0,
+        );
+
+        const estimasiTagihan =
+          isFinal && hargaDealAktif > 0 ? hargaDealAktif : adjusted;
+
+        const sisaEstimasi =
+          estimasiTagihan > 0 ? Math.max(estimasiTagihan - totalMasuk, 0) : 0;
+
+        const progressPercent =
+          estimasiTagihan > 0
+            ? Math.min(Math.round((totalMasuk / estimasiTagihan) * 100), 100)
+            : 0;
+
+        const finalType = isFinal ? "blue" : "gray";
+
+        let safeStatus = String(
+          getBuyerSafeStatusTHS(kavlingItem) || "",
+        ).trim();
+
+        if (!["AMAN", "TIDAK AMAN"].includes(safeStatus)) {
+          safeStatus = adjusted > 0 ? "AMAN" : "Belum Dicek";
+        }
+
+        const safeType =
+          safeStatus === "AMAN"
+            ? "green"
+            : safeStatus === "TIDAK AMAN"
+              ? "red"
+              : "gray";
+
+        const labelTagihan = isFinal
+          ? "Tagihan Final Resmi"
+          : "Estimasi Tagihan";
+
+        const labelSisa = isFinal ? "Sisa Final Resmi" : "Sisa Estimasi";
+
+        const semanticSubtitle = buyerAssetSemanticSubtitle(kavlingItem);
+
+        const domain = buyerAssetDomainLabel(kavlingItem);
+
+        return `
+        <div class="buyer-kavling-card buyer-r8-card-ths buyer-r8-compact-card-ths">
+          <div class="buyer-r8-top-ths">
+            <div>
+              <div class="buyer-r8-title-ths">
+                ${escapeHtml(blok)}
+              </div>
+
+              <div class="buyer-r8-sub-ths">
+                ${escapeHtml(semanticSubtitle)}
+              </div>
+
+              <div class="muted" style="margin-top:4px;">
+                ${escapeHtml(domain)}
+                ${kind === "NUP" ? " · Historical NUP Presales" : ""}
+              </div>
+            </div>
+
+            <div class="buyer-r8-badges-ths">
+              ${renderBuyerMiniBadgeTHS(statusDeal, finalType)}
+
+              ${renderBuyerMiniBadgeTHS(safeStatus, safeType)}
+            </div>
+          </div>
+
+          <div class="buyer-r8-action-ths">
+            <button
+              type="button"
+              class="buyer-r8-main-btn-ths"
+              onclick="showPage('revisi-harga-deal')"
+            >
+              Revisi Harga Deal
+            </button>
+          </div>
+
+          <div class="buyer-r8-compact-grid-ths">
+            <div class="buyer-r8-item-ths">
+              <span>
+                ${labelTagihan}
+              </span>
+              <strong>
+                ${
+                  estimasiTagihan > 0
+                    ? "Rp " + formatNumber(estimasiTagihan)
+                    : "-"
+                }
+              </strong>
+            </div>
+
+            <div class="buyer-r8-item-ths">
+              <span>
+                Total Masuk Approved
+              </span>
+              <strong>
+                Rp ${formatNumber(totalMasuk)}
+              </strong>
+            </div>
+
+            <div class="buyer-r8-item-ths">
+              <span>${labelSisa}</span>
+              <strong>
+                ${
+                  estimasiTagihan > 0 ? "Rp " + formatNumber(sisaEstimasi) : "-"
+                }
+              </strong>
+            </div>
+
+            <div class="buyer-r8-item-ths">
+              <span>Progress</span>
+              <strong>
+                ${progressPercent}%
+              </strong>
+            </div>
+          </div>
+
+          <div class="buyer-r8-progress-wrap-ths">
+            <div
+              class="buyer-r8-progress-bar-ths"
+              style="width:${progressPercent}%"
+            ></div>
+          </div>
+
+          ${
+            !isFinal
+              ? `
+                <div class="buyer-r8-compact-note-ths">
+                  Harga final resmi belum tersedia.
+                  Context portfolio:
+                  ${escapeHtml(domain)}.
+                </div>
+              `
+              : ""
+          }
+
+          ${renderBuyerPaymentTimelineTHS(paymentList)}
+        </div>
+      `;
+      };
+
+    function buildBuyerPortfolioCard(result) {
+      const summary = result && result.summary ? result.summary : {};
+
+      const refs = Number(
+        summary.totalAssetReferences || summary.totalKavling || 0,
+      );
+
+      const nup = Number(summary.totalNupRights || 0);
+
+      const physical = Number(summary.totalPhysicalKavling || 0);
+
+      const unknown = Number(summary.totalUnknownReferences || 0);
+
+      return `
+      <div
+        id="stage2fBuyerPortfolioCardTHR"
+        class="buyer-main-r8-section-ths"
+      >
+        <div class="buyer-main-r8-section-head-ths">
+          <div>
+            <div class="buyer-main-r8-section-title-ths">
+              Portfolio Stage 2F
+            </div>
+            <div class="buyer-main-r8-section-sub-ths">
+              Pemisahan Hak Pilih NUP dan Physical Kavling berdasarkan historical transaction context.
+            </div>
+          </div>
+        </div>
+
+        <div class="buyer-main-r8-info-grid-ths">
+          <div class="buyer-main-r8-info-ths">
+            <span>Total Referensi</span>
+            <strong>${refs}</strong>
+          </div>
+
+          <div class="buyer-main-r8-info-ths">
+            <span>Hak Pilih NUP</span>
+            <strong>${nup}</strong>
+          </div>
+
+          <div class="buyer-main-r8-info-ths">
+            <span>Physical Kavling</span>
+            <strong>${physical}</strong>
+          </div>
+
+          <div class="buyer-main-r8-info-ths">
+            <span>Unknown / Legacy</span>
+            <strong>${unknown}</strong>
+          </div>
+        </div>
+
+        ${
+          nup > 0 && physical === 0
+            ? `
+              <div class="muted" style="margin-top:12px;">
+                Portfolio aktif buyer saat ini terdiri dari
+                <strong>Hak Pilih NUP / Presales Right</strong>.
+                Angka NUP tidak diperlakukan sebagai luas physical kavling.
+              </div>
+            `
+            : ""
+        }
+      </div>
+    `;
+    }
+
+    function buyerBadgeText(summary) {
+      const nup = Number((summary && summary.totalNupRights) || 0);
+
+      const physical = Number((summary && summary.totalPhysicalKavling) || 0);
+
+      const refs = Number(
+        (summary && (summary.totalAssetReferences || summary.totalKavling)) ||
+          0,
+      );
+
+      if (nup > 0 && physical === 0) {
+        return nup + " Hak Pilih NUP";
+      }
+
+      if (physical > 0 && nup === 0) {
+        return physical + " Kavling Fisik";
+      }
+
+      if (physical > 0 || nup > 0) {
+        return physical + " Kavling · " + nup + " NUP";
+      }
+
+      return refs + " Referensi";
+    }
+
+    function updateBuyerLegacyLabels(content, summary) {
+      if (!content) return;
+
+      const heroBadge = content.querySelector(".buyer-main-r8-badge-ths");
+
+      if (heroBadge) {
+        heroBadge.innerText = buyerBadgeText(summary);
+      }
+
+      const minis = content.querySelectorAll(".buyer-main-r8-mini-ths");
+
+      if (minis.length) {
+        const firstLabel = minis[0].querySelector("span");
+
+        if (firstLabel) {
+          firstLabel.innerText = "Total Referensi";
+        }
+      }
+
+      const sectionTitles = content.querySelectorAll(
+        ".buyer-main-r8-section-title-ths",
+      );
+
+      sectionTitles.forEach(function (el) {
+        if (txt(el.innerText) === "Daftar Kavling Buyer") {
+          el.innerText = "Portfolio Buyer";
+        }
+      });
+
+      const sectionSubs = content.querySelectorAll(
+        ".buyer-main-r8-section-sub-ths",
+      );
+
+      sectionSubs.forEach(function (el) {
+        if (txt(el.innerText).includes("Semua kavling aktif")) {
+          el.innerText =
+            "Seluruh referensi aktif buyer dipisahkan sebagai Hak Pilih NUP atau Physical Kavling.";
+        }
+      });
+    }
+
+    const legacyRenderBuyerDetail = window.renderBuyerDetail;
+
+    if (typeof legacyRenderBuyerDetail === "function") {
+      window.renderBuyerDetail = function renderBuyerDetailStage2FTHR(result) {
+        STATE.lastBuyerDetail = result || null;
+
+        STATE.buyerInjectionError = "";
+
+        // Preserve entire legacy Buyer renderer,
+        // Harga Deal card loader and financial math.
+        legacyRenderBuyerDetail.apply(this, arguments);
+
+        try {
+          const summary = result && result.summary ? result.summary : {};
+
+          const badge = document.getElementById("buyerDetailBadge");
+
+          if (badge) {
+            badge.innerHTML =
+              '<span class="badge badge-dp">' +
+              escapeHtml(buyerBadgeText(summary)) +
+              "</span>";
+          }
+
+          const content = document.getElementById("buyerDetailContent");
+
+          if (!content) return;
+
+          const existing = document.getElementById(
+            "stage2fBuyerPortfolioCardTHR",
+          );
+
+          if (existing) {
+            existing.remove();
+          }
+
+          const hero = content.querySelector(".buyer-main-r8-hero-ths");
+
+          if (hero) {
+            hero.insertAdjacentHTML(
+              "afterend",
+              buildBuyerPortfolioCard(result),
+            );
+          } else {
+            content.insertAdjacentHTML(
+              "afterbegin",
+              buildBuyerPortfolioCard(result),
+            );
+          }
+
+          updateBuyerLegacyLabels(content, summary);
+        } catch (error) {
+          STATE.buyerInjectionError =
+            error && error.message ? error.message : String(error || "");
+
+          console.error("[STAGE 2F.3D.3][BUYER_UI_INJECTION_ERROR]", error);
+        }
+      };
+    }
+
+    // =====================================================
+    // BROWSER VERIFY
+    // Open Transaction Detail + Buyer Detail first.
+    // =====================================================
+
+    window.verifyStage2FDetailTransactionBuyerConsumerTHR =
+      function verifyStage2FDetailTransactionBuyerConsumerTHR() {
+        const txRows =
+          typeof transactionListData !== "undefined" &&
+          Array.isArray(transactionListData)
+            ? transactionListData
+            : [];
+
+        const buyerOptions =
+          typeof buyerDetailOptions !== "undefined" &&
+          Array.isArray(buyerDetailOptions)
+            ? buyerDetailOptions
+            : [];
+
+        const result = {
+          stage: "2F.3D.3",
+          version: STATE.version,
+          mode: "BROWSER_VERIFY_READ_ONLY",
+          status: "",
+          success: true,
+
+          transactions: {
+            rows: txRows.length,
+            augmented: 0,
+            snapshotValid: 0,
+            nup: 0,
+            physical: 0,
+            legacyFallback: 0,
+            semanticM2Errors: 0,
+            errors: 0,
+          },
+
+          transactionDetail: {
+            loaded: !!STATE.lastTransactionDetail,
+            idTransaksi: "",
+            unitKind: "",
+            domain: "",
+            contractValid: null,
+            contextCardExists: !!document.getElementById(
+              "stage2fTransactionSnapshotCardTHR",
+            ),
+            injectionError: STATE.transactionInjectionError,
+          },
+
+          buyerOptions: {
+            rows: buyerOptions.length,
+            semanticCountsPresent: 0,
+            legacyTotalPreserved: 0,
+            errors: 0,
+          },
+
+          buyerDetail: {
+            loaded: !!STATE.lastBuyerDetail,
+            idBuyer: "",
+            totalReferences: 0,
+            nupRights: 0,
+            physicalKavling: 0,
+            portfolioCardExists: !!document.getElementById(
+              "stage2fBuyerPortfolioCardTHR",
+            ),
+            injectionError: STATE.buyerInjectionError,
+          },
+
+          errorSamples: [],
+        };
+
+        txRows.forEach(function (trx) {
+          const augmented =
+            Object.prototype.hasOwnProperty.call(trx, "unitKindSnapshot") &&
+            Object.prototype.hasOwnProperty.call(
+              trx,
+              "stage2fSnapshotStatus",
+            ) &&
+            Object.prototype.hasOwnProperty.call(trx, "transactionDomain") &&
+            Object.prototype.hasOwnProperty.call(trx, "stage2fContractValid");
+
+          if (augmented) {
+            result.transactions.augmented++;
+          }
+
+          if (trx.stage2fContractValid === true) {
+            result.transactions.snapshotValid++;
+          }
+
+          const kind = transactionUnitKind(trx);
+
+          if (kind === "NUP") {
+            result.transactions.nup++;
+          }
+
+          if (kind === "KAVLING") {
+            result.transactions.physical++;
+          }
+
+          if (upper(trx.stage2fResolutionSource) === "LEGACY_FALLBACK") {
+            result.transactions.legacyFallback++;
+          }
+
+          if (kind === "NUP" && transactionAreaLabel(trx) !== "—") {
+            result.transactions.semanticM2Errors++;
+          }
+
+          if (!augmented || trx.stage2fContractValid === false) {
+            result.transactions.errors++;
+
+            if (result.errorSamples.length < 20) {
+              result.errorSamples.push({
+                domain: "TRANSACTION_PAYLOAD",
+                idTransaksi: trx.idTransaksi || "",
+                idKavling: trx.idKavling || "",
+                unitKindSnapshot: trx.unitKindSnapshot || "",
+                resolutionSource: trx.stage2fResolutionSource || "",
+                contractValid: trx.stage2fContractValid,
+              });
+            }
+          }
+        });
+
+        if (
+          STATE.lastTransactionDetail &&
+          STATE.lastTransactionDetail.transaksi
+        ) {
+          const trx = STATE.lastTransactionDetail.transaksi;
+
+          result.transactionDetail.idTransaksi = trx.idTransaksi || "";
+
+          result.transactionDetail.unitKind = transactionUnitKind(trx);
+
+          result.transactionDetail.domain = transactionDomainLabel(trx);
+
+          result.transactionDetail.contractValid = trx.stage2fContractValid;
+        }
+
+        buyerOptions.forEach(function (buyer) {
+          const semantic =
+            Object.prototype.hasOwnProperty.call(
+              buyer,
+              "totalAssetReferences",
+            ) &&
+            Object.prototype.hasOwnProperty.call(buyer, "totalNupRights") &&
+            Object.prototype.hasOwnProperty.call(buyer, "totalPhysicalKavling");
+
+          if (semantic) {
+            result.buyerOptions.semanticCountsPresent++;
+          }
+
+          if (Object.prototype.hasOwnProperty.call(buyer, "totalKavling")) {
+            result.buyerOptions.legacyTotalPreserved++;
+          }
+
+          if (!semantic) {
+            result.buyerOptions.errors++;
+          }
+        });
+
+        if (STATE.lastBuyerDetail && STATE.lastBuyerDetail.buyer) {
+          const summary = STATE.lastBuyerDetail.summary || {};
+
+          result.buyerDetail.idBuyer =
+            STATE.lastBuyerDetail.buyer.idBuyer || "";
+
+          result.buyerDetail.totalReferences = Number(
+            summary.totalAssetReferences || summary.totalKavling || 0,
+          );
+
+          result.buyerDetail.nupRights = Number(summary.totalNupRights || 0);
+
+          result.buyerDetail.physicalKavling = Number(
+            summary.totalPhysicalKavling || 0,
+          );
+        }
+
+        result.success =
+          result.transactions.errors === 0 &&
+          result.transactions.legacyFallback === 0 &&
+          result.transactions.semanticM2Errors === 0 &&
+          result.buyerOptions.errors === 0 &&
+          result.transactionDetail.injectionError === "" &&
+          result.buyerDetail.injectionError === "" &&
+          (!result.transactionDetail.loaded ||
+            (result.transactionDetail.contextCardExists &&
+              result.transactionDetail.contractValid === true)) &&
+          (!result.buyerDetail.loaded ||
+            result.buyerDetail.portfolioCardExists);
+
+        result.status = result.success ? "PASS" : "FAIL";
+
+        console.log(
+          "[STAGE 2F.3D.3][BROWSER_VERIFY] " + JSON.stringify(result),
+        );
+
+        return result;
+      };
+  })();
+</script>

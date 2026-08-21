@@ -1,0 +1,2182 @@
+<script>
+/**
+ * =========================================================
+ * JS_Receivable.html
+ * STAGE 2E.1D.4C + 2E.1D.4D.3 — RECEIVABLE PAGE & SELECTED DETAIL
+ * =========================================================
+ *
+ * FRONTEND RULES
+ * - Frontend hanya merender payload backend.
+ * - Tidak menghitung ulang formula bisnis Receivable Engine.
+ * - Finance basis tetap APPROVED.
+ * - Mutasi bukan cash baru.
+ * - Pending bukan collection.
+ * - Refund mengurangi net collection.
+ * - PUBLIC_TOP_10 tidak tersedia pada halaman ini.
+ * - Collection Rate null ditampilkan sebagai tanda pisah.
+ */
+
+const AGENCY_RECEIVABLE_FRONTEND_V2 = {
+  VERSION: '2E.1D.4C-frontend-v1',
+  STAGE: '2E.1D.4C',
+  PAGE_ID: 'receivable-collection',
+  DEFAULTS: {
+    metric: 'RECEIVABLE_OUTSTANDING',
+    template: 'MANAGERIAL_TOP',
+    period: 'last7',
+    startDate: '',
+    endDate: '',
+    topLimit: 10,
+    search: '',
+    applySearch: false,
+    includeZeroRows: false,
+    includeUnitRows: false
+  }
+};
+
+let agencyReceivablePageStateTHS = {
+  loading: false,
+  loaded: false,
+  payload: null,
+  requestId: 0,
+  error: null
+};
+
+
+/**
+ * =========================================================
+ * STAGE 2E.1D.4D.3 — SELECTED AGENCY DETAIL FRONTEND
+ * =========================================================
+ * Detail dimuat lazy-load saat operator memilih agency.
+ * Frontend hanya merender angka yang sudah dihitung backend.
+ */
+const AGENCY_RECEIVABLE_DETAIL_FRONTEND_V2 = {
+  VERSION: '2E.1D.4D.3-detail-frontend-v1',
+  STAGE: '2E.1D.4D.3'
+};
+
+let agencyReceivableSelectedDetailStateTHS = {
+  loading: false,
+  loaded: false,
+  agencyKey: '',
+  payload: null,
+  requestId: 0,
+  error: null
+};
+
+function loadAgencyReceivablePageTHSV2(options) {
+  options = options || {};
+
+  if (agencyReceivablePageStateTHS.loading && !options.force) {
+    return Promise.resolve(null);
+  }
+
+  const validation = validateAgencyReceivableFiltersTHSV2_();
+  if (!validation.success) {
+    renderAgencyReceivableErrorStateTHSV2_(validation.message, false);
+    return Promise.resolve(null);
+  }
+
+  const requestId = ++agencyReceivablePageStateTHS.requestId;
+  const payload = buildAgencyReceivableFilterPayloadTHSV2_();
+
+  agencyReceivablePageStateTHS.loading = true;
+  agencyReceivablePageStateTHS.error = null;
+
+  setAgencyReceivableLoadingTHSV2_(true);
+  resetAgencyReceivableTransientStateTHSV2_();
+
+  if (!window.API || typeof API.getAgencyReceivablePageDataTHSV2 !== 'function') {
+    const error = new Error('API Receivable Page belum tersedia di JS_API.html.');
+    agencyReceivablePageStateTHS.loading = false;
+    setAgencyReceivableLoadingTHSV2_(false);
+    renderAgencyReceivableErrorStateTHSV2_(error.message, true);
+    return Promise.resolve(null);
+  }
+
+  return API.getAgencyReceivablePageDataTHSV2(payload)
+    .then(function(result) {
+      if (requestId !== agencyReceivablePageStateTHS.requestId) {
+        return null;
+      }
+
+      agencyReceivablePageStateTHS.loading = false;
+      agencyReceivablePageStateTHS.loaded = true;
+      agencyReceivablePageStateTHS.payload = result || null;
+      agencyReceivablePageStateTHS.error = null;
+
+      setAgencyReceivableLoadingTHSV2_(false);
+      renderAgencyReceivablePageTHSV2(result || {});
+
+      return result;
+    })
+    .catch(function(error) {
+      if (requestId !== agencyReceivablePageStateTHS.requestId) {
+        return null;
+      }
+
+      agencyReceivablePageStateTHS.loading = false;
+      agencyReceivablePageStateTHS.loaded = false;
+      agencyReceivablePageStateTHS.payload = null;
+      agencyReceivablePageStateTHS.error = error;
+
+      setAgencyReceivableLoadingTHSV2_(false);
+      renderAgencyReceivableErrorStateTHSV2_(
+        error && error.message ? error.message : String(error || 'Gagal memuat data piutang.'),
+        true
+      );
+
+      return null;
+    });
+}
+
+function refreshAgencyReceivablePageTHSV2() {
+  return loadAgencyReceivablePageTHSV2({ force: true });
+}
+
+function buildAgencyReceivableFilterPayloadTHSV2_() {
+  const period = getReceivableElementValueTHSV2_('receivablePeriodFilter', 'last7');
+  const template = getReceivableElementValueTHSV2_('receivableTemplateFilter', 'MANAGERIAL_TOP');
+  const search = getReceivableElementValueTHSV2_('receivableSearchInput', '').trim();
+
+  return {
+    metric: getReceivableElementValueTHSV2_('receivableMetricFilter', 'RECEIVABLE_OUTSTANDING'),
+    template: template,
+    period: period,
+    startDate: period === 'custom'
+      ? getReceivableElementValueTHSV2_('receivableStartDate', '')
+      : '',
+    endDate: period === 'custom'
+      ? getReceivableElementValueTHSV2_('receivableEndDate', '')
+      : '',
+    topLimit: Number(getReceivableElementValueTHSV2_('receivableTopLimit', '10')) || 10,
+    search: search,
+    applySearch: template === 'MANAGERIAL_TOP' && !!search,
+    includeZeroRows: template === 'FULL_RANKING',
+    includeUnitRows: false
+  };
+}
+
+function validateAgencyReceivableFiltersTHSV2_() {
+  const period = getReceivableElementValueTHSV2_('receivablePeriodFilter', 'last7');
+
+  if (period !== 'custom') {
+    return { success: true, message: '' };
+  }
+
+  const startDate = getReceivableElementValueTHSV2_('receivableStartDate', '');
+  const endDate = getReceivableElementValueTHSV2_('receivableEndDate', '');
+
+  if (!startDate || !endDate) {
+    return {
+      success: false,
+      message: 'Tanggal awal dan tanggal akhir wajib diisi untuk periode custom.'
+    };
+  }
+
+  if (startDate > endDate) {
+    return {
+      success: false,
+      message: 'Tanggal awal tidak boleh lebih besar dari tanggal akhir.'
+    };
+  }
+
+  return { success: true, message: '' };
+}
+
+function onAgencyReceivablePeriodChangeTHSV2() {
+  syncAgencyReceivableFilterVisibilityTHSV2_();
+  markAgencyReceivableFiltersDirtyTHSV2_();
+}
+
+function onAgencyReceivableTemplateChangeTHSV2() {
+  syncAgencyReceivableFilterVisibilityTHSV2_();
+  markAgencyReceivableFiltersDirtyTHSV2_();
+}
+
+function onAgencyReceivableFilterChangeTHSV2() {
+  markAgencyReceivableFiltersDirtyTHSV2_();
+}
+
+function handleAgencyReceivableSearchKeydownTHSV2(event) {
+  if (event && event.key === 'Enter') {
+    event.preventDefault();
+    refreshAgencyReceivablePageTHSV2();
+  }
+}
+
+function resetAgencyReceivableFiltersTHSV2() {
+  setReceivableElementValueTHSV2_('receivableMetricFilter', AGENCY_RECEIVABLE_FRONTEND_V2.DEFAULTS.metric);
+  setReceivableElementValueTHSV2_('receivableTemplateFilter', AGENCY_RECEIVABLE_FRONTEND_V2.DEFAULTS.template);
+  setReceivableElementValueTHSV2_('receivablePeriodFilter', AGENCY_RECEIVABLE_FRONTEND_V2.DEFAULTS.period);
+  setReceivableElementValueTHSV2_('receivableStartDate', '');
+  setReceivableElementValueTHSV2_('receivableEndDate', '');
+  setReceivableElementValueTHSV2_('receivableTopLimit', String(AGENCY_RECEIVABLE_FRONTEND_V2.DEFAULTS.topLimit));
+  setReceivableElementValueTHSV2_('receivableSearchInput', '');
+
+  syncAgencyReceivableFilterVisibilityTHSV2_();
+  markAgencyReceivableFiltersDirtyTHSV2_(false);
+  refreshAgencyReceivablePageTHSV2();
+}
+
+function syncAgencyReceivableFilterVisibilityTHSV2_() {
+  const period = getReceivableElementValueTHSV2_('receivablePeriodFilter', 'last7');
+  const template = getReceivableElementValueTHSV2_('receivableTemplateFilter', 'MANAGERIAL_TOP');
+
+  toggleReceivableElementTHSV2_('receivableCustomDateFields', period === 'custom');
+  toggleReceivableElementTHSV2_('receivableTopLimitField', template === 'MANAGERIAL_TOP');
+  toggleReceivableElementTHSV2_('receivableSearchField', template === 'MANAGERIAL_TOP');
+
+  const search = document.getElementById('receivableSearchInput');
+  if (search) {
+    search.disabled = template !== 'MANAGERIAL_TOP';
+    search.placeholder = template === 'MANAGERIAL_TOP'
+      ? 'Cari nama agency...'
+      : 'Search hanya tersedia untuk Managerial Top';
+  }
+}
+
+function markAgencyReceivableFiltersDirtyTHSV2_(dirty) {
+  const button = document.getElementById('receivableRefreshButton');
+  if (!button) return;
+
+  const isDirty = dirty === undefined ? true : !!dirty;
+  button.classList.toggle('is-dirty', isDirty);
+
+  const label = document.getElementById('receivableRefreshButtonLabel');
+  if (label) {
+    label.innerText = isDirty ? 'Terapkan Filter' : 'Refresh Data';
+  }
+}
+
+function renderAgencyReceivablePageTHSV2(payload) {
+  payload = payload || {};
+
+  const integrity = payload.integrity || {};
+  const rankings = Array.isArray(payload.rankings) ? payload.rankings : [];
+
+  renderAgencyReceivableScopeTHSV2_(payload);
+  renderAgencyReceivableIntegrityTHSV2_(payload);
+  renderAgencyReceivableKpisTHSV2_(payload);
+  renderAgencyReceivableRankingTHSV2_(payload, rankings);
+  renderAgencyReceivableDefinitionsTHSV2_(payload);
+
+  markAgencyReceivableFiltersDirtyTHSV2_(false);
+
+  const statusText = document.getElementById('receivableDataStatusText');
+  const statusMeta = document.getElementById('receivableDataStatusMeta');
+
+  if (statusText) {
+    statusText.innerText = integrity.gateStatus === 'PASS_WITH_WARNING'
+      ? 'Data Dengan Catatan'
+      : integrity.gateStatus === 'FAIL'
+        ? 'Validasi Gagal'
+        : 'Data Resmi';
+  }
+
+  if (statusMeta) {
+    statusMeta.innerText = [
+      payload.metadata && payload.metadata.dataStatus,
+      payload.metadata && payload.metadata.financeBasis
+        ? 'Finance ' + payload.metadata.financeBasis
+        : 'Finance Approved',
+      rankings.length + ' agency'
+    ].filter(Boolean).join(' · ');
+  }
+}
+
+function renderAgencyReceivableScopeTHSV2_(payload) {
+  const scope = payload.scope || {};
+  const metadata = payload.metadata || {};
+  const ui = payload.ui || {};
+
+  setReceivableTextTHSV2_('receivableScopeTitle',
+    scope.metricLabel || getAgencyReceivableMetricLabelFrontendTHSV2_(scope.metric)
+  );
+
+  setReceivableTextTHSV2_('receivableScopePeriod', scope.periodLabel || 'Periode belum tersedia');
+  setReceivableTextTHSV2_('receivableScopeTemplate', getAgencyReceivableTemplateLabelTHSV2_(scope.template));
+  setReceivableTextTHSV2_('receivableScopeFinance', metadata.financeBasis || 'APPROVED');
+  setReceivableTextTHSV2_('receivableScopeEngine', metadata.version || 'Engine V2');
+
+  const subtitle = document.getElementById('receivableScopeSubtitle');
+  if (subtitle) {
+    subtitle.innerText = ui.scopeDescription ||
+      'Mengukur kemampuan agency mengelola dan menagih piutang berdasarkan transaksi Finance Approved.';
+  }
+}
+
+function renderAgencyReceivableIntegrityTHSV2_(payload) {
+  const integrity = payload.integrity || {};
+  const metadata = payload.metadata || {};
+  const banner = document.getElementById('receivableIntegrityBanner');
+  const icon = document.getElementById('receivableIntegrityIcon');
+  const title = document.getElementById('receivableIntegrityTitle');
+  const message = document.getElementById('receivableIntegrityMessage');
+  const meta = document.getElementById('receivableIntegrityMeta');
+
+  if (!banner) return;
+
+  banner.classList.remove('hidden', 'is-success', 'is-warning', 'is-error');
+
+  const gateStatus = integrity.gateStatus || 'FAIL';
+  const className = gateStatus === 'PASS'
+    ? 'is-success'
+    : gateStatus === 'PASS_WITH_WARNING'
+      ? 'is-warning'
+      : 'is-error';
+
+  banner.classList.add(className);
+
+  if (icon) {
+    icon.innerText = gateStatus === 'PASS'
+      ? '✓'
+      : gateStatus === 'PASS_WITH_WARNING'
+        ? '!'
+        : '×';
+  }
+
+  if (title) {
+    title.innerText = gateStatus === 'PASS'
+      ? 'Data lolos integrity gate'
+      : gateStatus === 'PASS_WITH_WARNING'
+        ? 'Data lolos dengan catatan'
+        : 'Data belum lolos validasi';
+  }
+
+  const issueList = gateStatus === 'FAIL'
+    ? (integrity.errors || [])
+    : (integrity.warnings || []);
+
+  if (message) {
+    message.innerText = issueList.length
+      ? getReceivableIssueMessageTHSV2_(issueList[0])
+      : 'Equation reconciliation, ranking, finance basis, dan kontrak payload telah diverifikasi backend.';
+  }
+
+  if (meta) {
+    meta.innerText = [
+      'Gate ' + gateStatus,
+      'Coverage ' + formatAgencyReceivablePercentTHSV2_(integrity.historicalCoveragePercent, true),
+      'Equation Δ ' + formatAgencyReceivableNumberTHSV2_(integrity.equationDifference || 0),
+      metadata.pageVersion || '',
+      metadata.version || ''
+    ].filter(Boolean).join(' · ');
+  }
+}
+
+function renderAgencyReceivableKpisTHSV2_(payload) {
+  const summary = payload.summary || {};
+
+  setReceivableTextTHSV2_('receivableKpiManaged', formatAgencyReceivableMoneyTHSV2_(summary.totalReceivableManaged));
+  setReceivableTextTHSV2_('receivableKpiCollected', formatAgencyReceivableMoneyTHSV2_(summary.netCashCollection));
+  setReceivableTextTHSV2_('receivableKpiOutstanding', formatAgencyReceivableMoneyTHSV2_(summary.closingReceivable));
+  setReceivableTextTHSV2_('receivableKpiRate', formatAgencyReceivablePercentTHSV2_(summary.collectionRate, false));
+
+  setReceivableTextTHSV2_('receivableKpiOpening', formatAgencyReceivableMoneyTHSV2_(summary.openingReceivable));
+  setReceivableTextTHSV2_('receivableKpiNewBilling', formatAgencyReceivableMoneyTHSV2_(summary.newBilling));
+  setReceivableTextTHSV2_('receivableKpiGross', formatAgencyReceivableMoneyTHSV2_(summary.grossCollection));
+  setReceivableTextTHSV2_('receivableKpiRefund', formatAgencyReceivableMoneyTHSV2_(summary.refundOut));
+  setReceivableTextTHSV2_('receivableKpiCancellation', formatAgencyReceivableMoneyTHSV2_(summary.cancellationRelief));
+  setReceivableTextTHSV2_('receivableKpiCredit', formatAgencyReceivableMoneyTHSV2_(summary.creditBalance));
+  setReceivableTextTHSV2_('receivableKpiAgencyCount', formatAgencyReceivableNumberTHSV2_(summary.agencyCount));
+  setReceivableTextTHSV2_('receivableKpiUnitCount', formatAgencyReceivableNumberTHSV2_(summary.relevantUnitCount));
+  setReceivableTextTHSV2_('receivableKpiCoverage', formatAgencyReceivablePercentTHSV2_(summary.historicalCoveragePercent, true));
+
+  const rateBar = document.getElementById('receivableCollectionRateBar');
+  if (rateBar) {
+    const width = summary.collectionRate === null || summary.collectionRate === undefined
+      ? 0
+      : Math.max(0, Math.min(Number(summary.collectionRate || 0), 100));
+
+    rateBar.style.width = width + '%';
+    rateBar.parentElement && rateBar.parentElement.classList.toggle(
+      'is-null',
+      summary.collectionRate === null || summary.collectionRate === undefined
+    );
+  }
+}
+
+function renderAgencyReceivableRankingTHSV2_(payload, rankings) {
+  const integrity = payload.integrity || {};
+  const scope = payload.scope || {};
+  const tableWrap = document.getElementById('receivableRankingTableWrap');
+  const mobileWrap = document.getElementById('receivableRankingMobileWrap');
+  const empty = document.getElementById('receivableEmptyState');
+  const error = document.getElementById('receivableErrorState');
+
+  if (tableWrap) tableWrap.innerHTML = '';
+  if (mobileWrap) mobileWrap.innerHTML = '';
+  if (empty) empty.classList.add('hidden');
+  if (error) error.classList.add('hidden');
+
+  if (integrity.gateStatus === 'FAIL') {
+    renderAgencyReceivableValidationFailureTHSV2_(payload);
+    return;
+  }
+
+  if (!rankings.length) {
+    renderAgencyReceivableEmptyStateTHSV2_(payload);
+    return;
+  }
+
+  setReceivableTextTHSV2_('receivableRankingTitle', scope.metricLabel || getAgencyReceivableMetricLabelFrontendTHSV2_(scope.metric));
+  setReceivableTextTHSV2_('receivableRankingCount', rankings.length + ' agency ditampilkan');
+  setReceivableTextTHSV2_('receivableRankingPeriod', scope.periodLabel || '-');
+
+  if (tableWrap) {
+    tableWrap.innerHTML = buildAgencyReceivableDesktopTableTHSV2_(rankings, scope.metric);
+  }
+
+  if (mobileWrap) {
+    mobileWrap.innerHTML = rankings.map(function(row) {
+      return buildAgencyReceivableMobileCardTHSV2_(row, scope.metric);
+    }).join('');
+  }
+
+  bindAgencyReceivableRankingDetailEventsTHSV2_();
+  markAgencyReceivableSelectedRowTHSV2_(
+    agencyReceivableSelectedDetailStateTHS.agencyKey
+  );
+}
+
+function buildAgencyReceivableDesktopTableTHSV2_(rows, metric) {
+  return `
+    <div class="receivable-table-scroll-ths">
+      <table class="receivable-ranking-table-ths">
+        <thead>
+          <tr>
+            <th class="rank-col">Rank</th>
+            <th class="agency-col">Agency</th>
+            <th>Buyer / Unit</th>
+            <th>Piutang Dikelola</th>
+            <th>Gross Collection</th>
+            <th>Refund</th>
+            <th>Piutang Tertagih</th>
+            <th>Sisa Piutang</th>
+            <th>Collection Rate</th>
+            <th class="metric-col">Nilai Klasemen</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(function(row) {
+            const rank = Number(row.rank || 0);
+            const topClass = rank <= 3 ? ' is-top-' + rank : '';
+            const warningCount = Array.isArray(row.warningCodes) ? row.warningCodes.length : 0;
+
+            const agencyKey = row.agencyKey || row.agencyName || '';
+            const isSelected =
+              normalizeAgencyReceivableFrontendKeyTHSV2_(agencyKey) ===
+              normalizeAgencyReceivableFrontendKeyTHSV2_(
+                agencyReceivableSelectedDetailStateTHS.agencyKey
+              );
+
+            return `
+              <tr
+                class="receivable-rank-row-ths${topClass}${isSelected ? ' is-selected' : ''}"
+                data-receivable-agency-key="${escapeReceivableAttributeTHSV2_(agencyKey)}"
+                role="button"
+                tabindex="0"
+                aria-pressed="${isSelected ? 'true' : 'false'}"
+                aria-label="Buka detail piutang agency ${escapeReceivableAttributeTHSV2_(row.agencyName || agencyKey)}"
+              >
+                <td class="rank-col">
+                  <span class="receivable-rank-badge-ths rank-${rank <= 3 ? rank : 'default'}">${formatAgencyReceivableNumberTHSV2_(rank)}</span>
+                </td>
+                <td class="agency-col">
+                  <div class="receivable-agency-cell-ths">
+                    <span class="receivable-agency-avatar-ths">${escapeHtml(getAgencyReceivableInitialTHSV2_(row.agencyName))}</span>
+                    <span>
+                      <strong>${escapeHtml(row.agencyName || row.agencyKey || '-')}</strong>
+                      <small>${row.rosterRegistered ? 'Master Agency' : 'Legacy Agency'}${warningCount ? ' · ' + warningCount + ' catatan' : ''}</small>
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <strong>${formatAgencyReceivableNumberTHSV2_(row.buyerCount)} buyer</strong>
+                  <small>${formatAgencyReceivableNumberTHSV2_(row.unitCount)} unit</small>
+                </td>
+                <td>${formatAgencyReceivableMoneyTHSV2_(row.totalReceivableManaged)}</td>
+                <td>${formatAgencyReceivableMoneyTHSV2_(row.grossCollection)}</td>
+                <td class="negative-value-ths">${formatAgencyReceivableMoneyTHSV2_(row.refundOut)}</td>
+                <td>${formatAgencyReceivableMoneyTHSV2_(row.netCashCollection)}</td>
+                <td><strong>${formatAgencyReceivableMoneyTHSV2_(row.closingReceivable)}</strong></td>
+                <td>
+                  ${buildAgencyReceivableRateCellTHSV2_(row.collectionRate)}
+                </td>
+                <td class="metric-col">
+                  <strong>${formatAgencyReceivableMetricValueTHSV2_(row.rankValue, metric)}</strong>
+                  <small>${escapeHtml(getAgencyReceivableMetricShortLabelTHSV2_(metric))}</small>
+                </td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function buildAgencyReceivableMobileCardTHSV2_(row, metric) {
+  const rank = Number(row.rank || 0);
+  const topClass = rank <= 3 ? ' is-top-' + rank : '';
+
+  const agencyKey = row.agencyKey || row.agencyName || '';
+  const isSelected =
+    normalizeAgencyReceivableFrontendKeyTHSV2_(agencyKey) ===
+    normalizeAgencyReceivableFrontendKeyTHSV2_(
+      agencyReceivableSelectedDetailStateTHS.agencyKey
+    );
+
+  return `
+    <article
+      class="receivable-mobile-card-ths${topClass}${isSelected ? ' is-selected' : ''}"
+      data-receivable-agency-key="${escapeReceivableAttributeTHSV2_(agencyKey)}"
+      role="button"
+      tabindex="0"
+      aria-pressed="${isSelected ? 'true' : 'false'}"
+      aria-label="Buka detail piutang agency ${escapeReceivableAttributeTHSV2_(row.agencyName || agencyKey)}"
+    >
+      <div class="receivable-mobile-card-head-ths">
+        <div class="receivable-mobile-rank-ths">#${formatAgencyReceivableNumberTHSV2_(rank)}</div>
+        <div class="receivable-mobile-agency-ths">
+          <span class="receivable-agency-avatar-ths">${escapeHtml(getAgencyReceivableInitialTHSV2_(row.agencyName))}</span>
+          <span>
+            <strong>${escapeHtml(row.agencyName || row.agencyKey || '-')}</strong>
+            <small>${formatAgencyReceivableNumberTHSV2_(row.buyerCount)} buyer · ${formatAgencyReceivableNumberTHSV2_(row.unitCount)} unit</small>
+          </span>
+        </div>
+        <div class="receivable-mobile-primary-ths">
+          <strong>${formatAgencyReceivableMetricValueTHSV2_(row.rankValue, metric)}</strong>
+          <small>${escapeHtml(getAgencyReceivableMetricShortLabelTHSV2_(metric))}</small>
+        </div>
+      </div>
+
+      <div class="receivable-mobile-grid-ths">
+        <div>
+          <span>Piutang Dikelola</span>
+          <strong>${formatAgencyReceivableMoneyTHSV2_(row.totalReceivableManaged)}</strong>
+        </div>
+        <div>
+          <span>Piutang Tertagih</span>
+          <strong>${formatAgencyReceivableMoneyTHSV2_(row.netCashCollection)}</strong>
+        </div>
+        <div>
+          <span>Sisa Piutang</span>
+          <strong>${formatAgencyReceivableMoneyTHSV2_(row.closingReceivable)}</strong>
+        </div>
+        <div>
+          <span>Refund</span>
+          <strong>${formatAgencyReceivableMoneyTHSV2_(row.refundOut)}</strong>
+        </div>
+      </div>
+
+      <div class="receivable-mobile-rate-ths">
+        <div>
+          <span>Collection Rate</span>
+          <strong>${formatAgencyReceivablePercentTHSV2_(row.collectionRate, false)}</strong>
+        </div>
+        ${buildAgencyReceivableRateCellTHSV2_(row.collectionRate)}
+      </div>
+    </article>
+  `;
+}
+
+function buildAgencyReceivableRateCellTHSV2_(value) {
+  const isNull = value === null || value === undefined;
+  const width = isNull ? 0 : Math.max(0, Math.min(Number(value || 0), 100));
+
+  return `
+    <div class="receivable-rate-cell-ths${isNull ? ' is-null' : ''}">
+      <strong>${formatAgencyReceivablePercentTHSV2_(value, false)}</strong>
+      <div class="receivable-rate-track-ths">
+        <span style="width:${width}%"></span>
+      </div>
+    </div>
+  `;
+}
+
+function renderAgencyReceivableDefinitionsTHSV2_(payload) {
+  const box = document.getElementById('receivableDefinitions');
+  if (!box) return;
+
+  const definitions = payload.notes && Array.isArray(payload.notes.definitions)
+    ? payload.notes.definitions
+    : [];
+
+  if (!definitions.length) {
+    box.innerHTML = `
+      <div class="receivable-definition-card-ths">
+        <strong>Model periode</strong>
+        <span>Piutang awal + tagihan baru + adjustment − cancellation relief, dibandingkan dengan collection Finance Approved.</span>
+      </div>
+    `;
+    return;
+  }
+
+  box.innerHTML = definitions.map(function(item) {
+    return `
+      <div class="receivable-definition-card-ths">
+        <strong>${escapeHtml(item.label || item.key || 'Definisi')}</strong>
+        <span>${escapeHtml(item.definition || item.description || '-')}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderAgencyReceivableEmptyStateTHSV2_(payload) {
+  const empty = document.getElementById('receivableEmptyState');
+  if (!empty) return;
+
+  const scope = payload.scope || {};
+  empty.classList.remove('hidden');
+  empty.innerHTML = `
+    <div class="receivable-state-icon-ths">∅</div>
+    <strong>Tidak ada data klasemen pada scope ini</strong>
+    <span>${escapeHtml(scope.periodLabel || 'Periode terpilih')} tidak menghasilkan agency yang memenuhi metric dan filter aktif.</span>
+    <button type="button" onclick="resetAgencyReceivableFiltersTHSV2()">Reset Filter</button>
+  `;
+}
+
+function renderAgencyReceivableValidationFailureTHSV2_(payload) {
+  const state = document.getElementById('receivableErrorState');
+  if (!state) return;
+
+  const integrity = payload.integrity || {};
+  const errors = Array.isArray(integrity.errors) ? integrity.errors : [];
+
+  state.classList.remove('hidden');
+  state.innerHTML = `
+    <div class="receivable-state-icon-ths">!</div>
+    <strong>Ranking disembunyikan oleh integrity gate</strong>
+    <span>${escapeHtml(errors.length ? getReceivableIssueMessageTHSV2_(errors[0]) : 'Payload belum lolos validasi backend.')}</span>
+    <button type="button" onclick="refreshAgencyReceivablePageTHSV2()">Coba Muat Ulang</button>
+  `;
+}
+
+function renderAgencyReceivableErrorStateTHSV2_(message, showRetry) {
+  const loading = document.getElementById('receivableLoadingState');
+  const tableWrap = document.getElementById('receivableRankingTableWrap');
+  const mobileWrap = document.getElementById('receivableRankingMobileWrap');
+  const empty = document.getElementById('receivableEmptyState');
+  const error = document.getElementById('receivableErrorState');
+
+  if (loading) loading.classList.add('hidden');
+  if (tableWrap) tableWrap.innerHTML = '';
+  if (mobileWrap) mobileWrap.innerHTML = '';
+  if (empty) empty.classList.add('hidden');
+
+  if (error) {
+    error.classList.remove('hidden');
+    error.innerHTML = `
+      <div class="receivable-state-icon-ths">×</div>
+      <strong>Gagal memuat halaman Piutang & Collection</strong>
+      <span>${escapeHtml(message || 'Terjadi kesalahan saat membaca backend Receivable Engine.')}</span>
+      ${showRetry ? '<button type="button" onclick="refreshAgencyReceivablePageTHSV2()">Coba Lagi</button>' : ''}
+    `;
+  }
+
+  const integrity = document.getElementById('receivableIntegrityBanner');
+  if (integrity) integrity.classList.add('hidden');
+}
+
+function setAgencyReceivableLoadingTHSV2_(isLoading) {
+  const loading = document.getElementById('receivableLoadingState');
+  const button = document.getElementById('receivableRefreshButton');
+  const label = document.getElementById('receivableRefreshButtonLabel');
+
+  if (loading) loading.classList.toggle('hidden', !isLoading);
+
+  if (button) {
+    button.disabled = !!isLoading;
+    button.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+    button.classList.toggle('is-loading', !!isLoading);
+  }
+
+  if (label) {
+    label.innerText = isLoading ? 'Memuat Data...' : 'Refresh Data';
+  }
+}
+
+function resetAgencyReceivableTransientStateTHSV2_() {
+  const empty = document.getElementById('receivableEmptyState');
+  const error = document.getElementById('receivableErrorState');
+  const integrity = document.getElementById('receivableIntegrityBanner');
+
+  if (empty) empty.classList.add('hidden');
+  if (error) error.classList.add('hidden');
+  if (integrity) integrity.classList.add('hidden');
+
+  closeAgencyReceivableSelectedDetailTHSV2_({
+    silent: true,
+    cancelPending: true
+  });
+}
+
+
+/**
+ * =========================================================
+ * SELECTED AGENCY DETAIL — INTERACTION & LAZY LOAD
+ * =========================================================
+ */
+function bindAgencyReceivableRankingDetailEventsTHSV2_() {
+  const containers = [
+    document.getElementById('receivableRankingTableWrap'),
+    document.getElementById('receivableRankingMobileWrap')
+  ].filter(Boolean);
+
+  containers.forEach(function(container) {
+    container
+      .querySelectorAll('[data-receivable-agency-key]')
+      .forEach(function(element) {
+        element.addEventListener('click', function() {
+          const agencyKey =
+            element.getAttribute(
+              'data-receivable-agency-key'
+            ) || '';
+
+          openAgencyReceivableSelectedDetailTHSV2_(
+            agencyKey
+          );
+        });
+
+        element.addEventListener(
+          'keydown',
+          function(event) {
+            if (
+              event.key !== 'Enter' &&
+              event.key !== ' '
+            ) {
+              return;
+            }
+
+            event.preventDefault();
+
+            const agencyKey =
+              element.getAttribute(
+                'data-receivable-agency-key'
+              ) || '';
+
+            openAgencyReceivableSelectedDetailTHSV2_(
+              agencyKey
+            );
+          }
+        );
+      });
+  });
+}
+
+
+function openAgencyReceivableSelectedDetailTHSV2_(
+  agencyKey
+) {
+  const normalizedKey =
+    normalizeAgencyReceivableFrontendKeyTHSV2_(
+      agencyKey
+    );
+
+  if (!normalizedKey) {
+    renderAgencyReceivableSelectedDetailErrorTHSV2_(
+      'Agency tidak memiliki agencyKey yang valid.'
+    );
+    return Promise.resolve(null);
+  }
+
+  if (
+    !window.API ||
+    typeof API
+      .getAgencyReceivableAgencyDetailTHSV2 !==
+      'function'
+  ) {
+    renderAgencyReceivableSelectedDetailErrorTHSV2_(
+      'API detail agency belum tersedia di JS_API.html.'
+    );
+    return Promise.resolve(null);
+  }
+
+  const requestId =
+    ++agencyReceivableSelectedDetailStateTHS
+      .requestId;
+
+  agencyReceivableSelectedDetailStateTHS.loading =
+    true;
+  agencyReceivableSelectedDetailStateTHS.loaded =
+    false;
+  agencyReceivableSelectedDetailStateTHS.agencyKey =
+    normalizedKey;
+  agencyReceivableSelectedDetailStateTHS.payload =
+    null;
+  agencyReceivableSelectedDetailStateTHS.error =
+    null;
+
+  markAgencyReceivableSelectedRowTHSV2_(
+    normalizedKey
+  );
+
+  setAgencyReceivableSelectedDetailLoadingTHSV2_(
+    true,
+    normalizedKey
+  );
+
+  scrollAgencyReceivableSelectedDetailIntoViewTHSV2_();
+
+  return API
+    .getAgencyReceivableAgencyDetailTHSV2(
+      buildAgencyReceivableSelectedDetailRequestTHSV2_(
+        normalizedKey
+      )
+    )
+    .then(function(payload) {
+      if (
+        requestId !==
+        agencyReceivableSelectedDetailStateTHS
+          .requestId
+      ) {
+        return null;
+      }
+
+      agencyReceivableSelectedDetailStateTHS.loading =
+        false;
+      agencyReceivableSelectedDetailStateTHS.loaded =
+        true;
+      agencyReceivableSelectedDetailStateTHS.payload =
+        payload || {};
+      agencyReceivableSelectedDetailStateTHS.error =
+        null;
+
+      renderAgencyReceivableSelectedDetailTHSV2_(
+        payload || {}
+      );
+
+      return payload;
+    })
+    .catch(function(error) {
+      if (
+        requestId !==
+        agencyReceivableSelectedDetailStateTHS
+          .requestId
+      ) {
+        return null;
+      }
+
+      agencyReceivableSelectedDetailStateTHS.loading =
+        false;
+      agencyReceivableSelectedDetailStateTHS.loaded =
+        false;
+      agencyReceivableSelectedDetailStateTHS.payload =
+        null;
+      agencyReceivableSelectedDetailStateTHS.error =
+        error;
+
+      renderAgencyReceivableSelectedDetailErrorTHSV2_(
+        error && error.message
+          ? error.message
+          : String(
+              error ||
+              'Gagal memuat detail agency.'
+            )
+      );
+
+      return null;
+    });
+}
+
+
+function buildAgencyReceivableSelectedDetailRequestTHSV2_(
+  agencyKey
+) {
+  const pagePayload =
+    agencyReceivablePageStateTHS.payload || {};
+  const scope = pagePayload.scope || {};
+  const filterPayload =
+    buildAgencyReceivableFilterPayloadTHSV2_();
+
+  return {
+    agencyKey:
+      agencyKey,
+
+    metric:
+      scope.metric ||
+      filterPayload.metric ||
+      'RECEIVABLE_OUTSTANDING',
+
+    template:
+      'FULL_RANKING',
+
+    period:
+      scope.period ||
+      scope.filter ||
+      filterPayload.period ||
+      'last7',
+
+    startDate:
+      scope.startDate ||
+      filterPayload.startDate ||
+      '',
+
+    endDate:
+      scope.endDate ||
+      filterPayload.endDate ||
+      ''
+  };
+}
+
+
+function setAgencyReceivableSelectedDetailLoadingTHSV2_(
+  isLoading,
+  agencyKey
+) {
+  const section =
+    document.getElementById(
+      'receivableSelectedDetailSection'
+    );
+  const loading =
+    document.getElementById(
+      'receivableSelectedDetailLoading'
+    );
+  const content =
+    document.getElementById(
+      'receivableSelectedDetailContent'
+    );
+  const error =
+    document.getElementById(
+      'receivableSelectedDetailError'
+    );
+
+  if (section) {
+    section.classList.remove('hidden');
+    section.setAttribute(
+      'aria-busy',
+      isLoading ? 'true' : 'false'
+    );
+  }
+
+  if (loading) {
+    loading.classList.toggle(
+      'hidden',
+      !isLoading
+    );
+  }
+
+  if (content && isLoading) {
+    content.classList.add('hidden');
+  }
+
+  if (error) {
+    error.classList.add('hidden');
+  }
+
+  if (isLoading) {
+    setReceivableTextTHSV2_(
+      'receivableSelectedDetailTitle',
+      getAgencyReceivableNameByKeyTHSV2_(
+        agencyKey
+      ) || agencyKey
+    );
+
+    setReceivableTextTHSV2_(
+      'receivableSelectedDetailMeta',
+      'Memuat breakdown buyer dan unit...'
+    );
+  }
+}
+
+
+function renderAgencyReceivableSelectedDetailTHSV2_(
+  payload
+) {
+  payload = payload || {};
+
+  const integrity = payload.integrity || {};
+  const agency = payload.agency || {};
+  const scope = payload.scope || {};
+  const ui = payload.ui || {};
+
+  setAgencyReceivableSelectedDetailLoadingTHSV2_(
+    false,
+    agency.agencyKey
+  );
+
+  if (
+    integrity.gateStatus === 'FAIL' ||
+    ui.canRenderDetail === false
+  ) {
+    const errors =
+      Array.isArray(integrity.errors)
+        ? integrity.errors
+        : [];
+
+    renderAgencyReceivableSelectedDetailErrorTHSV2_(
+      errors.length
+        ? getReceivableIssueMessageTHSV2_(
+            errors[0]
+          )
+        : 'Detail agency disembunyikan oleh integrity gate.'
+    );
+    return;
+  }
+
+  setReceivableTextTHSV2_(
+    'receivableSelectedDetailTitle',
+    agency.agencyName ||
+      agency.agencyKey ||
+      'Detail Agency'
+  );
+
+  setReceivableTextTHSV2_(
+    'receivableSelectedDetailMeta',
+    [
+      scope.periodLabel || '',
+      ui.financeBasisLabel ||
+        'Finance Approved',
+      formatAgencyReceivableNumberTHSV2_(
+        agency.buyerCount
+      ) + ' buyer',
+      formatAgencyReceivableNumberTHSV2_(
+        agency.unitCount
+      ) + ' unit'
+    ].filter(Boolean).join(' · ')
+  );
+
+  renderAgencyReceivableSelectedDetailIdentityTHSV2_(
+    agency,
+    integrity,
+    scope
+  );
+
+  renderAgencyReceivableSelectedDetailKpisTHSV2_(
+    agency
+  );
+
+  renderAgencyReceivableSelectedDetailMovementTHSV2_(
+    payload.movementBridge || {}
+  );
+
+  renderAgencyReceivableSelectedDetailWarningsTHSV2_(
+    payload
+  );
+
+  renderAgencyReceivableSelectedDetailBuyersTHSV2_(
+    payload
+  );
+
+  renderAgencyReceivableSelectedDetailUnitsTHSV2_(
+    payload
+  );
+
+  const content =
+    document.getElementById(
+      'receivableSelectedDetailContent'
+    );
+
+  if (content) {
+    content.classList.remove('hidden');
+  }
+
+  scrollAgencyReceivableSelectedDetailIntoViewTHSV2_();
+}
+
+
+function renderAgencyReceivableSelectedDetailIdentityTHSV2_(
+  agency,
+  integrity,
+  scope
+) {
+  setReceivableTextTHSV2_(
+    'receivableSelectedDetailRank',
+    agency.rank
+      ? '#' +
+        formatAgencyReceivableNumberTHSV2_(
+          agency.rank
+        )
+      : '—'
+  );
+
+  setReceivableTextTHSV2_(
+    'receivableSelectedDetailBuyerCount',
+    formatAgencyReceivableNumberTHSV2_(
+      agency.buyerCount
+    )
+  );
+
+  setReceivableTextTHSV2_(
+    'receivableSelectedDetailUnitCount',
+    formatAgencyReceivableNumberTHSV2_(
+      agency.unitCount
+    )
+  );
+
+  setReceivableTextTHSV2_(
+    'receivableSelectedDetailConfidence',
+    formatAgencyReceivableConfidenceTHSV2_(
+      agency.dataConfidence
+    )
+  );
+
+  const status =
+    document.getElementById(
+      'receivableSelectedDetailStatus'
+    );
+
+  if (status) {
+    const gateStatus =
+      integrity.gateStatus || 'PASS';
+
+    status.className =
+      'receivable-detail-status-ths ' +
+      (
+        gateStatus === 'PASS'
+          ? 'is-success'
+          : gateStatus ===
+              'PASS_WITH_WARNING'
+            ? 'is-warning'
+            : 'is-error'
+      );
+
+    status.innerText = [
+      gateStatus,
+      scope.metricLabel ||
+        getAgencyReceivableMetricShortLabelTHSV2_(
+          scope.metric
+        )
+    ].filter(Boolean).join(' · ');
+  }
+}
+
+
+function renderAgencyReceivableSelectedDetailKpisTHSV2_(
+  agency
+) {
+  const moneyMap = {
+    receivableDetailOpening:
+      agency.openingReceivable,
+
+    receivableDetailNewBilling:
+      agency.newBilling,
+
+    receivableDetailManaged:
+      agency.totalReceivableManaged,
+
+    receivableDetailGross:
+      agency.grossCollection,
+
+    receivableDetailRefund:
+      agency.refundOut,
+
+    receivableDetailCollected:
+      agency.netCashCollection,
+
+    receivableDetailOutstanding:
+      agency.closingReceivable,
+
+    receivableDetailPositiveAdjustment:
+      agency.positivePriceAdjustment,
+
+    receivableDetailNegativeAdjustment:
+      agency.negativePriceAdjustment,
+
+    receivableDetailCancellation:
+      agency.cancellationRelief,
+
+    receivableDetailCredit:
+      agency.creditBalance
+  };
+
+  Object.keys(moneyMap).forEach(function(id) {
+    setReceivableTextTHSV2_(
+      id,
+      formatAgencyReceivableMoneyTHSV2_(
+        moneyMap[id]
+      )
+    );
+  });
+
+  setReceivableTextTHSV2_(
+    'receivableDetailRate',
+    formatAgencyReceivablePercentTHSV2_(
+      agency.collectionRate,
+      false
+    )
+  );
+
+  const rateBar =
+    document.getElementById(
+      'receivableDetailRateBar'
+    );
+
+  if (rateBar) {
+    rateBar.style.width =
+      clampAgencyReceivablePercentTHSV2_(
+        agency.collectionRate
+      ) + '%';
+  }
+}
+
+
+function renderAgencyReceivableSelectedDetailMovementTHSV2_(
+  bridge
+) {
+  const box =
+    document.getElementById(
+      'receivableSelectedDetailMovement'
+    );
+
+  if (!box) return;
+
+  const items = [
+    {
+      label: 'Piutang Awal',
+      value: bridge.openingReceivable,
+      operator: ''
+    },
+    {
+      label: 'Tagihan Baru',
+      value: bridge.newBilling,
+      operator: '+'
+    },
+    {
+      label: 'Adjustment Naik',
+      value: bridge.positivePriceAdjustment,
+      operator: '+'
+    },
+    {
+      label: 'Adjustment Turun',
+      value: bridge.negativePriceAdjustment,
+      operator: '−'
+    },
+    {
+      label: 'Cancellation Relief',
+      value: bridge.cancellationRelief,
+      operator: '−'
+    },
+    {
+      label: 'Piutang Dikelola',
+      value: bridge.totalReceivableManaged,
+      operator: '='
+    },
+    {
+      label: 'Net Collection',
+      value: bridge.netCashCollection,
+      operator: '−'
+    },
+    {
+      label: 'Sisa Piutang',
+      value: bridge.closingReceivable,
+      operator: '='
+    }
+  ];
+
+  box.innerHTML = items
+    .map(function(item, index) {
+      return `
+        <div class="receivable-detail-bridge-step-ths${index === items.length - 1 ? ' is-result' : ''}">
+          <span class="receivable-detail-bridge-operator-ths">${escapeHtml(item.operator)}</span>
+          <span>
+            <small>${escapeHtml(item.label)}</small>
+            <strong>${formatAgencyReceivableMoneyTHSV2_(item.value)}</strong>
+          </span>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+
+function renderAgencyReceivableSelectedDetailWarningsTHSV2_(
+  payload
+) {
+  const box =
+    document.getElementById(
+      'receivableSelectedDetailWarnings'
+    );
+
+  if (!box) return;
+
+  const notes = payload.notes || {};
+  const dictionary =
+    notes.warningDictionary || {};
+
+  const codes =
+    uniqueAgencyReceivableFrontendValuesTHSV2_(
+      []
+        .concat(
+          notes.agencyWarningCodes || []
+        )
+        .concat(
+          notes.detailWarningCodes || []
+        )
+    );
+
+  if (!codes.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="receivable-detail-warning-head-ths">
+      <strong>Catatan kualitas data</strong>
+      <span>${formatAgencyReceivableNumberTHSV2_(codes.length)} catatan</span>
+    </div>
+    <div class="receivable-detail-warning-grid-ths">
+      ${codes.map(function(code) {
+        return `
+          <div class="receivable-detail-warning-card-ths">
+            <strong>${escapeHtml(code)}</strong>
+            <span>${escapeHtml(dictionary[code] || getReceivableIssueMessageTHSV2_(code))}</span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+
+function renderAgencyReceivableSelectedDetailBuyersTHSV2_(
+  payload
+) {
+  const box =
+    document.getElementById(
+      'receivableSelectedDetailBuyers'
+    );
+
+  if (!box) return;
+
+  const buyerRows =
+    Array.isArray(payload.buyerRows)
+      ? payload.buyerRows
+      : [];
+
+  const unitRows =
+    Array.isArray(payload.unitRows)
+      ? payload.unitRows
+      : [];
+
+  setReceivableTextTHSV2_(
+    'receivableSelectedDetailBuyerHeading',
+    buyerRows.length +
+      ' Buyer'
+  );
+
+  if (!buyerRows.length) {
+    box.innerHTML = `
+      <div class="receivable-detail-empty-ths">
+        Belum ada buyer yang memenuhi scope agency ini.
+      </div>
+    `;
+    return;
+  }
+
+  box.innerHTML = buyerRows
+    .map(function(buyer, index) {
+      const buyerKey =
+        normalizeAgencyReceivableFrontendKeyTHSV2_(
+          buyer.buyerKey ||
+          buyer.buyerName
+        );
+
+      const buyerUnits =
+        unitRows.filter(function(unit) {
+          return (
+            normalizeAgencyReceivableFrontendKeyTHSV2_(
+              unit.buyerKey ||
+              unit.buyerName
+            ) === buyerKey
+          );
+        });
+
+      const warningCount =
+        Array.isArray(buyer.warningCodes)
+          ? buyer.warningCodes.length
+          : 0;
+
+      return `
+        <details class="receivable-detail-buyer-accordion-ths"${index === 0 ? ' open' : ''}>
+          <summary>
+            <span class="receivable-detail-buyer-main-ths">
+              <span class="receivable-agency-avatar-ths">${escapeHtml(getAgencyReceivableInitialTHSV2_(buyer.buyerName))}</span>
+              <span>
+                <strong>${escapeHtml(buyer.buyerName || buyer.buyerKey || 'Buyer')}</strong>
+                <small>${formatAgencyReceivableNumberTHSV2_(buyer.unitCount)} unit · ${formatAgencyReceivableNumberTHSV2_(buyer.totalLuas)} m²${warningCount ? ' · ' + warningCount + ' catatan' : ''}</small>
+              </span>
+            </span>
+
+            <span class="receivable-detail-buyer-metric-ths">
+              <strong>${formatAgencyReceivableMoneyTHSV2_(buyer.closingReceivable)}</strong>
+              <small>Sisa Piutang</small>
+            </span>
+          </summary>
+
+          <div class="receivable-detail-buyer-body-ths">
+            <div class="receivable-detail-buyer-kpis-ths">
+              <div><span>Piutang Dikelola</span><strong>${formatAgencyReceivableMoneyTHSV2_(buyer.totalReceivableManaged)}</strong></div>
+              <div><span>Piutang Tertagih</span><strong>${formatAgencyReceivableMoneyTHSV2_(buyer.netCashCollection)}</strong></div>
+              <div><span>Collection Rate</span><strong>${formatAgencyReceivablePercentTHSV2_(buyer.collectionRate, false)}</strong></div>
+              <div><span>Confidence</span><strong>${escapeHtml(formatAgencyReceivableConfidenceTHSV2_(buyer.dataConfidence))}</strong></div>
+            </div>
+
+            <div class="receivable-detail-buyer-units-ths">
+              ${buyerUnits.map(function(unit) {
+                return buildAgencyReceivableBuyerUnitMiniCardTHSV2_(unit);
+              }).join('')}
+            </div>
+          </div>
+        </details>
+      `;
+    })
+    .join('');
+}
+
+
+function buildAgencyReceivableBuyerUnitMiniCardTHSV2_(
+  unit
+) {
+  return `
+    <article class="receivable-detail-unit-mini-ths">
+      <div>
+        <strong>${escapeHtml(unit.blokNoKavling || unit.idKavling || '-')}</strong>
+        <small>${escapeHtml(unit.buyerName || '-')} · ${formatAgencyReceivableNumberTHSV2_(unit.luas)} m²</small>
+      </div>
+      <div>
+        <span>Sisa Piutang</span>
+        <strong>${formatAgencyReceivableMoneyTHSV2_(unit.closingReceivable)}</strong>
+      </div>
+      <div>
+        <span>Collection Rate</span>
+        <strong>${formatAgencyReceivablePercentTHSV2_(unit.collectionRate, false)}</strong>
+      </div>
+    </article>
+  `;
+}
+
+
+function renderAgencyReceivableSelectedDetailUnitsTHSV2_(
+  payload
+) {
+  const desktop =
+    document.getElementById(
+      'receivableSelectedDetailUnitTable'
+    );
+  const mobile =
+    document.getElementById(
+      'receivableSelectedDetailUnitCards'
+    );
+
+  const unitRows =
+    Array.isArray(payload.unitRows)
+      ? payload.unitRows
+      : [];
+
+  setReceivableTextTHSV2_(
+    'receivableSelectedDetailUnitHeading',
+    unitRows.length +
+      ' Unit'
+  );
+
+  if (!unitRows.length) {
+    const empty = `
+      <div class="receivable-detail-empty-ths">
+        Tidak ada unit detail pada scope ini.
+      </div>
+    `;
+
+    if (desktop) desktop.innerHTML = empty;
+    if (mobile) mobile.innerHTML = empty;
+    return;
+  }
+
+  if (desktop) {
+    desktop.innerHTML = `
+      <div class="receivable-detail-unit-table-scroll-ths">
+        <table class="receivable-detail-unit-table-ths">
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>Buyer / Kavling</th>
+              <th>Type / Luas</th>
+              <th>Piutang Dikelola</th>
+              <th>Gross Collection</th>
+              <th>Refund</th>
+              <th>Piutang Tertagih</th>
+              <th>Sisa Piutang</th>
+              <th>Collection Rate</th>
+              <th>Confidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${unitRows.map(function(unit, index) {
+              return `
+                <tr>
+                  <td>${formatAgencyReceivableNumberTHSV2_(unit.detailRank || index + 1)}</td>
+                  <td>
+                    <strong>${escapeHtml(unit.buyerName || '-')}</strong>
+                    <small>${escapeHtml(unit.blokNoKavling || unit.idKavling || '-')}</small>
+                  </td>
+                  <td>
+                    <strong>${escapeHtml(unit.type || '-')}</strong>
+                    <small>${formatAgencyReceivableNumberTHSV2_(unit.luas)} m²</small>
+                  </td>
+                  <td>${formatAgencyReceivableMoneyTHSV2_(unit.totalReceivableManaged)}</td>
+                  <td>${formatAgencyReceivableMoneyTHSV2_(unit.grossCollection)}</td>
+                  <td class="negative-value-ths">${formatAgencyReceivableMoneyTHSV2_(unit.refundOut)}</td>
+                  <td>${formatAgencyReceivableMoneyTHSV2_(unit.netCashCollection)}</td>
+                  <td><strong>${formatAgencyReceivableMoneyTHSV2_(unit.closingReceivable)}</strong></td>
+                  <td>${buildAgencyReceivableRateCellTHSV2_(unit.collectionRate)}</td>
+                  <td>${buildAgencyReceivableConfidenceBadgeTHSV2_(unit.dataConfidence, unit.warningCodes)}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (mobile) {
+    mobile.innerHTML = unitRows
+      .map(function(unit, index) {
+        return `
+          <article class="receivable-detail-unit-card-ths">
+            <div class="receivable-detail-unit-card-head-ths">
+              <span class="receivable-mobile-rank-ths">#${formatAgencyReceivableNumberTHSV2_(unit.detailRank || index + 1)}</span>
+              <span>
+                <strong>${escapeHtml(unit.blokNoKavling || unit.idKavling || '-')}</strong>
+                <small>${escapeHtml(unit.buyerName || '-')} · ${formatAgencyReceivableNumberTHSV2_(unit.luas)} m²</small>
+              </span>
+              ${buildAgencyReceivableConfidenceBadgeTHSV2_(unit.dataConfidence, unit.warningCodes)}
+            </div>
+
+            <div class="receivable-detail-unit-card-grid-ths">
+              <div><span>Piutang Dikelola</span><strong>${formatAgencyReceivableMoneyTHSV2_(unit.totalReceivableManaged)}</strong></div>
+              <div><span>Piutang Tertagih</span><strong>${formatAgencyReceivableMoneyTHSV2_(unit.netCashCollection)}</strong></div>
+              <div><span>Sisa Piutang</span><strong>${formatAgencyReceivableMoneyTHSV2_(unit.closingReceivable)}</strong></div>
+              <div><span>Refund</span><strong>${formatAgencyReceivableMoneyTHSV2_(unit.refundOut)}</strong></div>
+            </div>
+
+            <div class="receivable-detail-unit-card-rate-ths">
+              <span>Collection Rate</span>
+              ${buildAgencyReceivableRateCellTHSV2_(unit.collectionRate)}
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+  }
+}
+
+
+function buildAgencyReceivableConfidenceBadgeTHSV2_(
+  confidence,
+  warningCodes
+) {
+  const normalized =
+    String(confidence || 'FULL')
+      .trim()
+      .toUpperCase();
+
+  const warningCount =
+    Array.isArray(warningCodes)
+      ? warningCodes.length
+      : 0;
+
+  return `
+    <span class="receivable-detail-confidence-ths is-${escapeReceivableAttributeTHSV2_(normalized.toLowerCase())}">
+      ${escapeHtml(formatAgencyReceivableConfidenceTHSV2_(normalized))}
+      ${warningCount ? ' · ' + formatAgencyReceivableNumberTHSV2_(warningCount) : ''}
+    </span>
+  `;
+}
+
+
+function renderAgencyReceivableSelectedDetailErrorTHSV2_(
+  message
+) {
+  const section =
+    document.getElementById(
+      'receivableSelectedDetailSection'
+    );
+  const loading =
+    document.getElementById(
+      'receivableSelectedDetailLoading'
+    );
+  const content =
+    document.getElementById(
+      'receivableSelectedDetailContent'
+    );
+  const error =
+    document.getElementById(
+      'receivableSelectedDetailError'
+    );
+
+  if (section) {
+    section.classList.remove('hidden');
+    section.setAttribute(
+      'aria-busy',
+      'false'
+    );
+  }
+
+  if (loading) {
+    loading.classList.add('hidden');
+  }
+
+  if (content) {
+    content.classList.add('hidden');
+  }
+
+  if (error) {
+    error.classList.remove('hidden');
+    error.innerHTML = `
+      <div class="receivable-state-icon-ths">×</div>
+      <strong>Gagal memuat detail agency</strong>
+      <span>${escapeHtml(message || 'Terjadi kesalahan saat membaca detail agency.')}</span>
+      <button type="button" onclick="retryAgencyReceivableSelectedDetailTHSV2_()">Coba Lagi</button>
+    `;
+  }
+
+  scrollAgencyReceivableSelectedDetailIntoViewTHSV2_();
+}
+
+
+function retryAgencyReceivableSelectedDetailTHSV2_() {
+  const agencyKey =
+    agencyReceivableSelectedDetailStateTHS
+      .agencyKey;
+
+  if (agencyKey) {
+    return openAgencyReceivableSelectedDetailTHSV2_(
+      agencyKey
+    );
+  }
+
+  return Promise.resolve(null);
+}
+
+
+function closeAgencyReceivableSelectedDetailTHSV2_(
+  options
+) {
+  options = options || {};
+
+  if (options.cancelPending) {
+    agencyReceivableSelectedDetailStateTHS.requestId += 1;
+  }
+
+  agencyReceivableSelectedDetailStateTHS.loading =
+    false;
+  agencyReceivableSelectedDetailStateTHS.loaded =
+    false;
+  agencyReceivableSelectedDetailStateTHS.agencyKey =
+    '';
+  agencyReceivableSelectedDetailStateTHS.payload =
+    null;
+  agencyReceivableSelectedDetailStateTHS.error =
+    null;
+
+  const section =
+    document.getElementById(
+      'receivableSelectedDetailSection'
+    );
+  const loading =
+    document.getElementById(
+      'receivableSelectedDetailLoading'
+    );
+  const content =
+    document.getElementById(
+      'receivableSelectedDetailContent'
+    );
+  const error =
+    document.getElementById(
+      'receivableSelectedDetailError'
+    );
+
+  if (section) {
+    section.classList.add('hidden');
+    section.setAttribute(
+      'aria-busy',
+      'false'
+    );
+  }
+
+  if (loading) loading.classList.add('hidden');
+  if (content) content.classList.add('hidden');
+  if (error) error.classList.add('hidden');
+
+  markAgencyReceivableSelectedRowTHSV2_('');
+
+  if (!options.silent) {
+    const ranking =
+      document.querySelector(
+        '#page-receivable-collection .receivable-ranking-section-ths'
+      );
+
+    if (
+      ranking &&
+      typeof ranking.scrollIntoView ===
+        'function'
+    ) {
+      ranking.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+  }
+}
+
+
+function markAgencyReceivableSelectedRowTHSV2_(
+  agencyKey
+) {
+  const normalizedKey =
+    normalizeAgencyReceivableFrontendKeyTHSV2_(
+      agencyKey
+    );
+
+  document
+    .querySelectorAll(
+      '#page-receivable-collection [data-receivable-agency-key]'
+    )
+    .forEach(function(element) {
+      const elementKey =
+        normalizeAgencyReceivableFrontendKeyTHSV2_(
+          element.getAttribute(
+            'data-receivable-agency-key'
+          )
+        );
+
+      const selected =
+        !!normalizedKey &&
+        elementKey === normalizedKey;
+
+      element.classList.toggle(
+        'is-selected',
+        selected
+      );
+
+      element.setAttribute(
+        'aria-pressed',
+        selected ? 'true' : 'false'
+      );
+    });
+}
+
+
+function getAgencyReceivableNameByKeyTHSV2_(
+  agencyKey
+) {
+  const payload =
+    agencyReceivablePageStateTHS.payload || {};
+
+  const rankings =
+    Array.isArray(payload.rankings)
+      ? payload.rankings
+      : [];
+
+  const normalizedKey =
+    normalizeAgencyReceivableFrontendKeyTHSV2_(
+      agencyKey
+    );
+
+  const row = rankings.filter(function(item) {
+    return (
+      normalizeAgencyReceivableFrontendKeyTHSV2_(
+        item.agencyKey ||
+        item.agencyName
+      ) === normalizedKey
+    );
+  })[0];
+
+  return row
+    ? (
+        row.agencyName ||
+        row.agencyKey ||
+        ''
+      )
+    : '';
+}
+
+
+function scrollAgencyReceivableSelectedDetailIntoViewTHSV2_() {
+  const section =
+    document.getElementById(
+      'receivableSelectedDetailSection'
+    );
+
+  if (
+    section &&
+    typeof section.scrollIntoView ===
+      'function'
+  ) {
+    window.setTimeout(function() {
+      section.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }, 70);
+  }
+}
+
+
+function formatAgencyReceivableConfidenceTHSV2_(
+  value
+) {
+  const normalized =
+    String(value || 'FULL')
+      .trim()
+      .toUpperCase();
+
+  const labels = {
+    FULL: 'Official',
+    INFERRED: 'Inferred',
+    PARTIAL: 'Partial'
+  };
+
+  return labels[normalized] || normalized;
+}
+
+
+function clampAgencyReceivablePercentTHSV2_(
+  value
+) {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ''
+  ) {
+    return 0;
+  }
+
+  return Math.max(
+    0,
+    Math.min(
+      Number(value || 0),
+      100
+    )
+  );
+}
+
+
+function normalizeAgencyReceivableFrontendKeyTHSV2_(
+  value
+) {
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+}
+
+
+function escapeReceivableAttributeTHSV2_(
+  value
+) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/`/g, '&#96;');
+}
+
+
+function uniqueAgencyReceivableFrontendValuesTHSV2_(
+  values
+) {
+  const map = {};
+
+  (values || []).forEach(function(value) {
+    const key =
+      String(value || '').trim();
+
+    if (key) {
+      map[key] = true;
+    }
+  });
+
+  return Object.keys(map);
+}
+
+
+function testAgencyReceivableSelectedDetailFrontendTHSV2() {
+  const requiredIds = [
+    'receivableSelectedDetailSection',
+    'receivableSelectedDetailTitle',
+    'receivableSelectedDetailMeta',
+    'receivableSelectedDetailStatus',
+    'receivableSelectedDetailLoading',
+    'receivableSelectedDetailError',
+    'receivableSelectedDetailContent',
+    'receivableSelectedDetailMovement',
+    'receivableSelectedDetailWarnings',
+    'receivableSelectedDetailBuyers',
+    'receivableSelectedDetailUnitTable',
+    'receivableSelectedDetailUnitCards'
+  ];
+
+  const missingIds =
+    requiredIds.filter(function(id) {
+      return !document.getElementById(id);
+    });
+
+  const duplicateIds = [];
+
+  requiredIds.forEach(function(id) {
+    if (
+      document.querySelectorAll(
+        '#' + id
+      ).length > 1
+    ) {
+      duplicateIds.push(id);
+    }
+  });
+
+  const selectableRows =
+    document.querySelectorAll(
+      '#page-receivable-collection [data-receivable-agency-key]'
+    ).length;
+
+  const pageRankings =
+    agencyReceivablePageStateTHS.payload &&
+    Array.isArray(
+      agencyReceivablePageStateTHS.payload
+        .rankings
+    )
+      ? agencyReceivablePageStateTHS.payload
+          .rankings.length
+      : 0;
+
+  const apiReady =
+    !!window.API &&
+    typeof API
+      .getAgencyReceivableAgencyDetailTHSV2 ===
+      'function';
+
+  const result = {
+    success:
+      !missingIds.length &&
+      !duplicateIds.length &&
+      apiReady &&
+      typeof openAgencyReceivableSelectedDetailTHSV2_ ===
+        'function' &&
+      typeof renderAgencyReceivableSelectedDetailTHSV2_ ===
+        'function' &&
+      (
+        pageRankings === 0 ||
+        selectableRows > 0
+      ),
+
+    stage:
+      AGENCY_RECEIVABLE_DETAIL_FRONTEND_V2
+        .STAGE,
+
+    version:
+      AGENCY_RECEIVABLE_DETAIL_FRONTEND_V2
+        .VERSION,
+
+    missingIds:
+      missingIds,
+
+    duplicateIds:
+      duplicateIds,
+
+    apiReady:
+      apiReady,
+
+    openerReady:
+      typeof openAgencyReceivableSelectedDetailTHSV2_ ===
+        'function',
+
+    rendererReady:
+      typeof renderAgencyReceivableSelectedDetailTHSV2_ ===
+        'function',
+
+    selectableRows:
+      selectableRows,
+
+    pageRankings:
+      pageRankings
+  };
+
+  console.table(result);
+  return result;
+}
+
+
+function initializeAgencyReceivablePageTHSV2() {
+  syncAgencyReceivableFilterVisibilityTHSV2_();
+
+  const page = document.getElementById('page-receivable-collection');
+  if (!page) return;
+
+  if (!agencyReceivablePageStateTHS.loaded && !agencyReceivablePageStateTHS.loading) {
+    loadAgencyReceivablePageTHSV2().catch(function() {});
+  }
+}
+
+function testAgencyReceivableFrontendTHSV2() {
+  const requiredIds = [
+    'page-receivable-collection',
+    'receivableMetricFilter',
+    'receivableTemplateFilter',
+    'receivablePeriodFilter',
+    'receivableRefreshButton',
+    'receivableIntegrityBanner',
+    'receivableLoadingState',
+    'receivableKpiManaged',
+    'receivableKpiCollected',
+    'receivableKpiOutstanding',
+    'receivableKpiRate',
+    'receivableRankingTableWrap',
+    'receivableRankingMobileWrap',
+    'receivableEmptyState',
+    'receivableErrorState'
+  ];
+
+  const missingIds = requiredIds.filter(function(id) {
+    return !document.getElementById(id);
+  });
+
+  const duplicateIds = [];
+  requiredIds.forEach(function(id) {
+    if (document.querySelectorAll('#' + id).length > 1) {
+      duplicateIds.push(id);
+    }
+  });
+
+  const routeButton = Array.from(document.querySelectorAll('.menu-button')).some(function(button) {
+    return String(button.getAttribute('onclick') || '').includes("'receivable-collection'");
+  });
+
+  const mobileRoute = Array.from(document.querySelectorAll('.mobile-more-item')).some(function(button) {
+    return String(button.getAttribute('onclick') || '').includes("'receivable-collection'");
+  });
+
+  const result = {
+    success:
+      !missingIds.length &&
+      !duplicateIds.length &&
+      routeButton &&
+      mobileRoute &&
+      !!window.API &&
+      typeof API.getAgencyReceivablePageDataTHSV2 === 'function' &&
+      typeof loadAgencyReceivablePageTHSV2 === 'function',
+
+    stage: AGENCY_RECEIVABLE_FRONTEND_V2.STAGE,
+    version: AGENCY_RECEIVABLE_FRONTEND_V2.VERSION,
+    missingIds: missingIds,
+    duplicateIds: duplicateIds,
+    desktopRoute: routeButton,
+    mobileRoute: mobileRoute,
+    apiReady: !!window.API && typeof API.getAgencyReceivablePageDataTHSV2 === 'function',
+    loaderReady: typeof loadAgencyReceivablePageTHSV2 === 'function'
+  };
+
+  console.table(result);
+  return result;
+}
+
+function getAgencyReceivableMetricLabelFrontendTHSV2_(metric) {
+  const labels = {
+    RECEIVABLE_OUTSTANDING: 'Klasemen Sisa Piutang Agency',
+    COLLECTED_RECEIVABLE: 'Klasemen Piutang Tertagih Agency',
+    COLLECTION_RATE: 'Klasemen Efektivitas Penagihan Agency'
+  };
+
+  return labels[metric] || labels.RECEIVABLE_OUTSTANDING;
+}
+
+function getAgencyReceivableMetricShortLabelTHSV2_(metric) {
+  const labels = {
+    RECEIVABLE_OUTSTANDING: 'Sisa Piutang',
+    COLLECTED_RECEIVABLE: 'Piutang Tertagih',
+    COLLECTION_RATE: 'Collection Rate'
+  };
+
+  return labels[metric] || 'Nilai';
+}
+
+function getAgencyReceivableTemplateLabelTHSV2_(template) {
+  return template === 'FULL_RANKING' ? 'Full Ranking' : 'Managerial Top';
+}
+
+function formatAgencyReceivableMetricValueTHSV2_(value, metric) {
+  return metric === 'COLLECTION_RATE'
+    ? formatAgencyReceivablePercentTHSV2_(value, false)
+    : formatAgencyReceivableMoneyTHSV2_(value);
+}
+
+function formatAgencyReceivableMoneyTHSV2_(value) {
+  const number = Number(value || 0);
+  const sign = number < 0 ? '-' : '';
+  return 'Rp ' + sign + Math.abs(number).toLocaleString('id-ID', {
+    maximumFractionDigits: 0
+  });
+}
+
+function formatAgencyReceivableNumberTHSV2_(value) {
+  return Number(value || 0).toLocaleString('id-ID', {
+    maximumFractionDigits: 2
+  });
+}
+
+function formatAgencyReceivablePercentTHSV2_(value, zeroWhenMissing) {
+  if (value === null || value === undefined || value === '') {
+    return zeroWhenMissing ? '0%' : '—';
+  }
+
+  return Number(value || 0).toLocaleString('id-ID', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  }) + '%';
+}
+
+function getAgencyReceivableInitialTHSV2_(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'AG';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+function getReceivableIssueMessageTHSV2_(issue) {
+  if (typeof issue === 'string') return issue;
+  if (!issue) return 'Tidak ada detail catatan.';
+  return issue.message || issue.definition || issue.code || JSON.stringify(issue);
+}
+
+function getReceivableElementValueTHSV2_(id, fallback) {
+  const el = document.getElementById(id);
+  if (!el) return fallback;
+  return String(el.value === undefined ? fallback : el.value);
+}
+
+function setReceivableElementValueTHSV2_(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.value = value;
+}
+
+function setReceivableTextTHSV2_(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.innerText = value === undefined || value === null ? '-' : String(value);
+}
+
+function toggleReceivableElementTHSV2_(id, visible) {
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('hidden', !visible);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  setTimeout(function() {
+    syncAgencyReceivableFilterVisibilityTHSV2_();
+  }, 200);
+});
+
+window.loadAgencyReceivablePageTHSV2 = loadAgencyReceivablePageTHSV2;
+window.refreshAgencyReceivablePageTHSV2 = refreshAgencyReceivablePageTHSV2;
+window.initializeAgencyReceivablePageTHSV2 = initializeAgencyReceivablePageTHSV2;
+window.testAgencyReceivableFrontendTHSV2 = testAgencyReceivableFrontendTHSV2;
+window.openAgencyReceivableSelectedDetailTHSV2_ = openAgencyReceivableSelectedDetailTHSV2_;
+window.closeAgencyReceivableSelectedDetailTHSV2_ = closeAgencyReceivableSelectedDetailTHSV2_;
+window.retryAgencyReceivableSelectedDetailTHSV2_ = retryAgencyReceivableSelectedDetailTHSV2_;
+window.testAgencyReceivableSelectedDetailFrontendTHSV2 = testAgencyReceivableSelectedDetailFrontendTHSV2;
+</script>

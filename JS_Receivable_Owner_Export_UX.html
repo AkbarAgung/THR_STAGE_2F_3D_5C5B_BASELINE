@@ -1,0 +1,2016 @@
+<script>
+/**
+ * =========================================================
+ * JS_Receivable_Owner_Export_UX.html
+ * STAGE 2E.1D.5D.2D — OWNER SHARE JPG PRODUCTION INTEGRATION
+ * =========================================================
+ *
+ * LOCKED BOUNDARIES
+ * - Backend Owner Mobile Adapter 5D.1 tidak diubah.
+ * - Owner Mobile Renderer 5D.1-R1 tidak diubah.
+ * - Managerial Preview/Download UX 5C.3 tidak diubah.
+ * - Finance basis wajib APPROVED.
+ * - Metric wajib COLLECTION_RATE.
+ * - Template wajib OWNER_AGENCY_MOBILE.
+ * - Canvas wajib 1080 × 1920.
+ * - Maksimum 15 agency per halaman.
+ * - Download dan Share aktif hanya setelah Preview READY dan signature masih valid.\n * - Share memakai Web Share API dan file JPG dari renderResult Preview terakhir.
+ */
+
+const AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2 = Object.freeze({
+  STAGE: '2E.1D.5D.2D',
+  VERSION: '2E.1D.5D.2D-owner-share-ux-v1',
+  STATES: Object.freeze({
+    IDLE: 'IDLE',
+    PREPARING_PAYLOAD: 'PREPARING_PAYLOAD',
+    RENDERING: 'RENDERING',
+    READY: 'READY',
+    DOWNLOADING: 'DOWNLOADING',
+    SHARING: 'SHARING',
+    SUCCESS: 'SUCCESS',
+    STALE: 'STALE',
+    ERROR: 'ERROR'
+  }),
+  FILTER_IDS: Object.freeze([
+    'receivablePeriodFilter',
+    'receivableStartDate',
+    'receivableEndDate',
+    'receivableTopLimit'
+  ])
+});
+
+let agencyReceivableOwnerExportUXStateTHS = {
+  state: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.IDLE,
+  busy: false,
+  requestId: 0,
+  request: null,
+  requestSignature: '',
+  payload: null,
+  renderResult: null,
+  previewWindow: null,
+  error: null,
+  startedAt: 0,
+  completedAt: 0,
+  lastAction: ''
+};
+
+let agencyReceivableOwnerExportUXInitializedTHS_ = false;
+
+/**
+ * PUBLIC PRODUCTION PREVIEW
+ */
+function handleAgencyReceivableOwnerPreviewTHSV2(overrides) {
+  overrides = overrides || {};
+
+  if (agencyReceivableOwnerExportUXStateTHS.busy) {
+    return Promise.resolve(null);
+  }
+
+  let request;
+  try {
+    request = buildAgencyReceivableOwnerExportRequestTHSV2_(overrides);
+    validateAgencyReceivableOwnerRequestTHSV2_(request);
+  } catch (error) {
+    const normalized = normalizeAgencyReceivableOwnerErrorTHSV2_(error);
+
+    setAgencyReceivableOwnerExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: normalized,
+        title: 'Preview Owner belum dapat dibuat',
+        message: normalized.message
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  const previewWindow = openAgencyReceivableOwnerPreviewWindowTHSV2_();
+
+  if (!previewWindow) {
+    const popupError = new Error(
+      'Popup preview diblokir browser. Izinkan popup untuk Web App ini lalu coba kembali.'
+    );
+
+    setAgencyReceivableOwnerExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: popupError,
+        title: 'Preview diblokir browser',
+        message: popupError.message
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  if (
+    typeof fetchAgencyReceivableOwnerMobilePayloadTHSV2 !== 'function' ||
+    typeof renderAgencyReceivableOwnerMobilePagesTHSV2 !== 'function'
+  ) {
+    const dependencyError = new Error(
+      'Owner Mobile Renderer 5D.1-R1 belum tersedia. Periksa urutan include Index.html.'
+    );
+
+    renderAgencyReceivableOwnerPreviewErrorTHSV2_(
+      previewWindow,
+      dependencyError
+    );
+
+    setAgencyReceivableOwnerExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: dependencyError,
+        title: 'Owner Renderer belum tersedia',
+        message: dependencyError.message
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  const requestId = ++agencyReceivableOwnerExportUXStateTHS.requestId;
+  const signature = createAgencyReceivableOwnerExportSignatureTHSV2_(request);
+
+  agencyReceivableOwnerExportUXStateTHS.request = request;
+  agencyReceivableOwnerExportUXStateTHS.requestSignature = signature;
+  agencyReceivableOwnerExportUXStateTHS.payload = null;
+  agencyReceivableOwnerExportUXStateTHS.renderResult = null;
+  agencyReceivableOwnerExportUXStateTHS.previewWindow = previewWindow;
+  agencyReceivableOwnerExportUXStateTHS.error = null;
+  agencyReceivableOwnerExportUXStateTHS.startedAt = Date.now();
+  agencyReceivableOwnerExportUXStateTHS.completedAt = 0;
+  agencyReceivableOwnerExportUXStateTHS.lastAction = 'PREVIEW';
+
+  setAgencyReceivableOwnerExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.PREPARING_PAYLOAD,
+    {
+      title: 'Menyiapkan data Owner Agency',
+      message: 'Membaca payload resmi Finance Approved.',
+      progress: 22,
+      meta: getAgencyReceivableOwnerRequestMetaTHSV2_(request)
+    }
+  );
+
+  return fetchAgencyReceivableOwnerMobilePayloadTHSV2(request)
+    .then(function(payload) {
+      if (requestId !== agencyReceivableOwnerExportUXStateTHS.requestId) {
+        return null;
+      }
+
+      validateAgencyReceivableOwnerProductionPayloadTHSV2_(payload);
+      agencyReceivableOwnerExportUXStateTHS.payload = payload;
+
+      const pageCount = Number(
+        payload.pagination &&
+        payload.pagination.pageCount || 0
+      );
+
+      setAgencyReceivableOwnerExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.RENDERING,
+        {
+          title: 'Merender JPG Mobile',
+          message:
+            'Menyiapkan ' +
+            Math.max(pageCount, 1) +
+            ' halaman portrait 1080 × 1920.',
+          progress: 66,
+          meta: getAgencyReceivableOwnerPayloadMetaTHSV2_(payload)
+        }
+      );
+
+      updateAgencyReceivableOwnerPreviewLoadingTHSV2_(
+        previewWindow,
+        'Merender ' +
+          Math.max(pageCount, 1) +
+          ' halaman Owner Agency Mobile...'
+      );
+
+      return renderAgencyReceivableOwnerMobilePagesTHSV2(payload);
+    })
+    .then(function(renderResult) {
+      if (!renderResult) return null;
+
+      if (requestId !== agencyReceivableOwnerExportUXStateTHS.requestId) {
+        return null;
+      }
+
+      const files = Array.isArray(renderResult.files)
+        ? renderResult.files
+        : [];
+
+      if (!files.length) {
+        throw new Error('Owner Mobile Renderer tidak menghasilkan file JPG.');
+      }
+
+      validateAgencyReceivableOwnerRenderResultTHSV2_(renderResult);
+
+      agencyReceivableOwnerExportUXStateTHS.renderResult = renderResult;
+      agencyReceivableOwnerExportUXStateTHS.completedAt = Date.now();
+
+      renderAgencyReceivableOwnerPreviewResultTHSV2_(
+        previewWindow,
+        renderResult
+      );
+
+      setAgencyReceivableOwnerExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.READY,
+        {
+          title: 'Preview Owner Agency siap',
+          message:
+            files.length +
+            ' halaman portrait berhasil dirender dan dibuka pada tab baru.',
+          progress: 100,
+          meta: getAgencyReceivableOwnerReadyMetaTHSV2_(renderResult)
+        }
+      );
+
+      closeAgencyReceivableOwnerExportMenuTHSV2_();
+      return renderResult;
+    })
+    .catch(function(error) {
+      if (requestId !== agencyReceivableOwnerExportUXStateTHS.requestId) {
+        return null;
+      }
+
+      const normalized = normalizeAgencyReceivableOwnerErrorTHSV2_(error);
+
+      agencyReceivableOwnerExportUXStateTHS.error = normalized;
+      agencyReceivableOwnerExportUXStateTHS.completedAt = Date.now();
+
+      renderAgencyReceivableOwnerPreviewErrorTHSV2_(
+        previewWindow,
+        normalized
+      );
+
+      setAgencyReceivableOwnerExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.ERROR,
+        {
+          error: normalized,
+          title: 'Preview Owner Agency gagal',
+          message: normalized.message,
+          meta: getAgencyReceivableOwnerRequestMetaTHSV2_(request)
+        }
+      );
+
+      return null;
+    });
+}
+
+
+/**
+ * PUBLIC PRODUCTION DOWNLOAD
+ * Menggunakan renderResult dari Preview READY; tidak fetch dan tidak render ulang.
+ */
+function handleAgencyReceivableOwnerDownloadTHSV2() {
+  if (agencyReceivableOwnerExportUXStateTHS.busy) {
+    return Promise.resolve(null);
+  }
+
+  let context;
+
+  try {
+    context = validateAgencyReceivableOwnerDownloadReadyTHSV2_();
+  } catch (error) {
+    const normalized = normalizeAgencyReceivableOwnerErrorTHSV2_(error);
+
+    setAgencyReceivableOwnerExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: normalized,
+        title: 'Download Owner belum dapat dijalankan',
+        message: normalized.message
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  const files = context.files;
+  const payload = context.payload;
+  const startedAt = Date.now();
+  agencyReceivableOwnerExportUXStateTHS.lastAction = 'DOWNLOAD';
+
+  setAgencyReceivableOwnerExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.DOWNLOADING,
+    {
+      title: 'Mengunduh JPG Owner Agency',
+      message:
+        'Menyiapkan halaman 1 dari ' +
+        files.length +
+        ' untuk disimpan.',
+      progress: 8,
+      meta: getAgencyReceivableOwnerDownloadMetaTHSV2_(
+        payload,
+        files,
+        0
+      )
+    }
+  );
+
+  return downloadAgencyReceivableOwnerFilesTHSV2_(files, payload)
+    .then(function(result) {
+      agencyReceivableOwnerExportUXStateTHS.completedAt = Date.now();
+      agencyReceivableOwnerExportUXStateTHS.error = null;
+
+      setAgencyReceivableOwnerExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.SUCCESS,
+        {
+          title: 'JPG Owner Agency berhasil diunduh',
+          message:
+            result.downloadedCount +
+            ' file JPG telah dikirim ke browser.',
+          progress: 100,
+          meta: [
+            getAgencyReceivableOwnerPayloadPeriodLabelTHSV2_(payload),
+            result.downloadedCount + ' file JPG',
+            formatAgencyReceivableOwnerDurationTHSV2_(
+              Date.now() - startedAt
+            )
+          ].filter(Boolean).join(' · ')
+        }
+      );
+
+      return {
+        success: true,
+        downloadedCount: result.downloadedCount,
+        fileNames: result.fileNames,
+        durationMs: Date.now() - startedAt
+      };
+    })
+    .catch(function(error) {
+      const normalized = normalizeAgencyReceivableOwnerErrorTHSV2_(error);
+
+      agencyReceivableOwnerExportUXStateTHS.error = normalized;
+      agencyReceivableOwnerExportUXStateTHS.completedAt = Date.now();
+
+      setAgencyReceivableOwnerExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.ERROR,
+        {
+          error: normalized,
+          title: 'Download JPG Owner Agency gagal',
+          message: normalized.message,
+          meta: getAgencyReceivableOwnerPayloadMetaTHSV2_(payload)
+        }
+      );
+
+      return null;
+    });
+}
+
+function validateAgencyReceivableOwnerDownloadReadyTHSV2_() {
+  const states = AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES;
+  const state = agencyReceivableOwnerExportUXStateTHS.state;
+  const renderResult = agencyReceivableOwnerExportUXStateTHS.renderResult;
+  const request = agencyReceivableOwnerExportUXStateTHS.request;
+
+  if ([states.READY, states.SUCCESS].indexOf(state) < 0) {
+    throw new Error(
+      'Buat Preview Mobile terbaru sebelum mengunduh JPG.'
+    );
+  }
+
+  if (!renderResult || renderResult.success !== true) {
+    throw new Error('Hasil Preview Owner Agency belum tersedia.');
+  }
+
+  if (!request) {
+    throw new Error('Request Preview Owner Agency tidak tersedia.');
+  }
+
+  const currentRequest = buildAgencyReceivableOwnerExportRequestTHSV2_({});
+  const currentSignature =
+    createAgencyReceivableOwnerExportSignatureTHSV2_(currentRequest);
+
+  if (
+    !agencyReceivableOwnerExportUXStateTHS.requestSignature ||
+    currentSignature !==
+      agencyReceivableOwnerExportUXStateTHS.requestSignature
+  ) {
+    markAgencyReceivableOwnerExportStaleTHSV2_();
+    throw new Error(
+      'Filter Owner Agency telah berubah. Buat Preview Mobile terbaru.'
+    );
+  }
+
+  validateAgencyReceivableOwnerRenderResultTHSV2_(renderResult);
+  validateAgencyReceivableOwnerProductionPayloadTHSV2_(
+    renderResult.payload
+  );
+
+  const files = Array.isArray(renderResult.files)
+    ? renderResult.files
+    : [];
+
+  if (!files.length) {
+    throw new Error('Tidak ada file JPG Owner Agency untuk diunduh.');
+  }
+
+  return {
+    renderResult: renderResult,
+    payload: renderResult.payload || {},
+    files: files
+  };
+}
+
+function downloadAgencyReceivableOwnerFilesTHSV2_(files, payload) {
+  const safeFiles = Array.isArray(files) ? files : [];
+  const fileNames = [];
+
+  if (!safeFiles.length) {
+    return Promise.reject(
+      new Error('Daftar file JPG Owner Agency kosong.')
+    );
+  }
+
+  return safeFiles.reduce(function(chain, file, index) {
+    return chain.then(function() {
+      const progress = Math.round(
+        12 + ((index + 1) / safeFiles.length) * 80
+      );
+
+      setAgencyReceivableOwnerExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.DOWNLOADING,
+        {
+          title: 'Mengunduh JPG Owner Agency',
+          message:
+            'Menyimpan halaman ' +
+            (index + 1) +
+            ' dari ' +
+            safeFiles.length +
+            '.',
+          progress: progress,
+          meta: getAgencyReceivableOwnerDownloadMetaTHSV2_(
+            payload,
+            safeFiles,
+            index + 1
+          )
+        }
+      );
+
+      return downloadAgencyReceivableOwnerFileTHSV2_(file)
+        .then(function(fileName) {
+          fileNames.push(fileName);
+
+          return new Promise(function(resolve) {
+            window.setTimeout(resolve, index === safeFiles.length - 1 ? 80 : 420);
+          });
+        });
+    });
+  }, Promise.resolve()).then(function() {
+    return {
+      downloadedCount: fileNames.length,
+      fileNames: fileNames
+    };
+  });
+}
+
+function downloadAgencyReceivableOwnerFileTHSV2_(file) {
+  return new Promise(function(resolve, reject) {
+    try {
+      if (!file || !file.blob || Number(file.blob.size || 0) <= 0) {
+        throw new Error('Blob JPG Owner Agency kosong.');
+      }
+
+      const fileName = String(
+        file.fileName || 'Owner_Agency_Mobile.jpg'
+      );
+
+      const objectUrl = URL.createObjectURL(file.blob);
+      const anchor = document.createElement('a');
+
+      anchor.href = objectUrl;
+      anchor.download = fileName;
+      anchor.style.display = 'none';
+      anchor.setAttribute('data-owner-download', 'true');
+
+      document.body.appendChild(anchor);
+      anchor.click();
+
+      window.setTimeout(function() {
+        try {
+          anchor.remove();
+          URL.revokeObjectURL(objectUrl);
+        } catch (ignore) {}
+      }, 1200);
+
+      resolve(fileName);
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+function getAgencyReceivableOwnerDownloadMetaTHSV2_(
+  payload,
+  files,
+  completedCount
+) {
+  const safeFiles = Array.isArray(files) ? files : [];
+  const pagination = payload && payload.pagination || {};
+
+  return [
+    getAgencyReceivableOwnerPayloadPeriodLabelTHSV2_(payload),
+    Number(pagination.rowCount || 0) + ' agency',
+    completedCount + '/' + safeFiles.length + ' file'
+  ].filter(Boolean).join(' · ');
+}
+
+function getAgencyReceivableOwnerPayloadPeriodLabelTHSV2_(payload) {
+  return payload &&
+    payload.scope &&
+    payload.scope.periodLabel || '';
+}
+
+
+
+/**
+ * PUBLIC PRODUCTION SHARE
+ * Memakai file JPG dari Preview terakhir. Tidak fetch dan tidak render ulang.
+ */
+function handleAgencyReceivableOwnerShareTHSV2() {
+  if (agencyReceivableOwnerExportUXStateTHS.busy) {
+    return Promise.resolve(null);
+  }
+
+  let context;
+
+  try {
+    context = validateAgencyReceivableOwnerShareReadyTHSV2_();
+  } catch (error) {
+    const normalized = normalizeAgencyReceivableOwnerErrorTHSV2_(error);
+
+    setAgencyReceivableOwnerExportUXStateTHSV2_(
+      AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.ERROR,
+      {
+        error: normalized,
+        title: 'Share Owner belum dapat dijalankan',
+        message: normalized.message
+      }
+    );
+
+    return Promise.resolve(null);
+  }
+
+  const payload = context.payload;
+  const shareFiles = context.shareFiles;
+  const startedAt = Date.now();
+
+  agencyReceivableOwnerExportUXStateTHS.lastAction = 'SHARE';
+
+  setAgencyReceivableOwnerExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.SHARING,
+    {
+      title: 'Menyiapkan Share JPG Owner Agency',
+      message:
+        'Membuka pilihan share perangkat untuk ' +
+        shareFiles.length +
+        ' file JPG.',
+      progress: 72,
+      meta: getAgencyReceivableOwnerShareMetaTHSV2_(
+        payload,
+        shareFiles,
+        context.partialShare
+      ),
+      shareLabel: 'Membuka Share...'
+    }
+  );
+
+  return shareAgencyReceivableOwnerFilesTHSV2_(
+    shareFiles,
+    payload
+  )
+    .then(function() {
+      agencyReceivableOwnerExportUXStateTHS.completedAt = Date.now();
+      agencyReceivableOwnerExportUXStateTHS.error = null;
+
+      setAgencyReceivableOwnerExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.SUCCESS,
+        {
+          title: 'JPG Owner Agency berhasil dibagikan',
+          message: context.partialShare
+            ? 'Perangkat hanya menerima satu file. Halaman pertama berhasil dibagikan; gunakan Download JPG untuk halaman lainnya.'
+            : shareFiles.length +
+              ' file JPG berhasil dikirim ke pilihan share perangkat.',
+          progress: 100,
+          meta: [
+            getAgencyReceivableOwnerPayloadPeriodLabelTHSV2_(payload),
+            shareFiles.length + ' file JPG',
+            formatAgencyReceivableOwnerDurationTHSV2_(
+              Date.now() - startedAt
+            )
+          ].filter(Boolean).join(' · '),
+          shareLabel: 'Share Ulang'
+        }
+      );
+
+      return {
+        success: true,
+        sharedCount: shareFiles.length,
+        partialShare: context.partialShare,
+        fileNames: shareFiles.map(function(file) {
+          return file.name;
+        }),
+        durationMs: Date.now() - startedAt
+      };
+    })
+    .catch(function(error) {
+      if (isAgencyReceivableOwnerShareCancelTHSV2_(error)) {
+        agencyReceivableOwnerExportUXStateTHS.error = null;
+        agencyReceivableOwnerExportUXStateTHS.completedAt = Date.now();
+
+        setAgencyReceivableOwnerExportUXStateTHSV2_(
+          AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.READY,
+          {
+            title: 'Share Owner Agency dibatalkan',
+            message:
+              'Tidak ada file yang dibagikan. Hasil Preview tetap siap digunakan.',
+            progress: 100,
+            meta: getAgencyReceivableOwnerReadyMetaTHSV2_(
+              agencyReceivableOwnerExportUXStateTHS.renderResult
+            ),
+            shareLabel: 'Share JPG'
+          }
+        );
+
+        return {
+          success: false,
+          cancelled: true,
+          sharedCount: 0
+        };
+      }
+
+      const normalized = normalizeAgencyReceivableOwnerErrorTHSV2_(error);
+
+      agencyReceivableOwnerExportUXStateTHS.error = normalized;
+      agencyReceivableOwnerExportUXStateTHS.completedAt = Date.now();
+
+      setAgencyReceivableOwnerExportUXStateTHSV2_(
+        AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.ERROR,
+        {
+          error: normalized,
+          title: 'Share JPG Owner Agency gagal',
+          message: normalized.message,
+          meta: getAgencyReceivableOwnerPayloadMetaTHSV2_(payload)
+        }
+      );
+
+      return null;
+    });
+}
+
+function validateAgencyReceivableOwnerShareReadyTHSV2_() {
+  const downloadContext =
+    validateAgencyReceivableOwnerDownloadReadyTHSV2_();
+
+  if (
+    !navigator ||
+    typeof navigator.share !== 'function'
+  ) {
+    throw new Error(
+      'Browser ini belum mendukung Share JPG langsung. Gunakan Download JPG.'
+    );
+  }
+
+  const allFiles = buildAgencyReceivableOwnerShareFilesTHSV2_(
+    downloadContext.files
+  );
+
+  if (!allFiles.length) {
+    throw new Error('File JPG Owner Agency untuk Share tidak tersedia.');
+  }
+
+  let shareFiles = allFiles;
+  let partialShare = false;
+
+  if (typeof navigator.canShare === 'function') {
+    if (!navigator.canShare({ files: allFiles })) {
+      if (
+        allFiles.length > 1 &&
+        navigator.canShare({ files: [allFiles[0]] })
+      ) {
+        shareFiles = [allFiles[0]];
+        partialShare = true;
+      } else {
+        throw new Error(
+          'Perangkat ini belum mendukung berbagi file JPG langsung. Gunakan Download JPG.'
+        );
+      }
+    }
+  }
+
+  return {
+    renderResult: downloadContext.renderResult,
+    payload: downloadContext.payload,
+    sourceFiles: downloadContext.files,
+    shareFiles: shareFiles,
+    partialShare: partialShare
+  };
+}
+
+function buildAgencyReceivableOwnerShareFilesTHSV2_(files) {
+  const safeFiles = Array.isArray(files) ? files : [];
+
+  if (typeof File !== 'function') {
+    throw new Error(
+      'Browser ini tidak mendukung objek File untuk native share.'
+    );
+  }
+
+  return safeFiles.map(function(file, index) {
+    if (!file || !file.blob || Number(file.blob.size || 0) <= 0) {
+      throw new Error(
+        'Blob JPG halaman ' + (index + 1) + ' kosong.'
+      );
+    }
+
+    const fileName = String(
+      file.fileName ||
+      ('Owner_Agency_Mobile_Page_' + (index + 1) + '.jpg')
+    );
+
+    return new File(
+      [file.blob],
+      fileName,
+      {
+        type: file.blob.type || 'image/jpeg',
+        lastModified: Date.now()
+      }
+    );
+  });
+}
+
+function shareAgencyReceivableOwnerFilesTHSV2_(
+  shareFiles,
+  payload
+) {
+  const metadata = payload && payload.metadata || {};
+  const scope = payload && payload.scope || {};
+
+  return navigator.share({
+    files: shareFiles,
+    title:
+      metadata.reportTitle ||
+      'Klasemen Collection Rate Agency',
+    text: [
+      metadata.projectName || 'The Halimun Salak',
+      scope.periodLabel || '',
+      'Finance APPROVED'
+    ].filter(Boolean).join(' · ')
+  });
+}
+
+function isAgencyReceivableOwnerShareCancelTHSV2_(error) {
+  const name = String(error && error.name || '');
+  const message = String(error && error.message || '').toLowerCase();
+
+  return (
+    name === 'AbortError' ||
+    message.indexOf('abort') >= 0 ||
+    message.indexOf('cancel') >= 0 ||
+    message.indexOf('dibatalkan') >= 0
+  );
+}
+
+function getAgencyReceivableOwnerShareCapabilityTHSV2_() {
+  const renderResult =
+    agencyReceivableOwnerExportUXStateTHS.renderResult;
+  const files = renderResult && Array.isArray(renderResult.files)
+    ? renderResult.files
+    : [];
+
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.share !== 'function' ||
+    typeof File !== 'function' ||
+    !files.length
+  ) {
+    return {
+      supported: false,
+      fileCount: files.length,
+      shareableCount: 0,
+      partialShare: false
+    };
+  }
+
+  try {
+    const shareFiles =
+      buildAgencyReceivableOwnerShareFilesTHSV2_(files);
+
+    if (typeof navigator.canShare !== 'function') {
+      return {
+        supported: true,
+        fileCount: files.length,
+        shareableCount: shareFiles.length,
+        partialShare: false
+      };
+    }
+
+    if (navigator.canShare({ files: shareFiles })) {
+      return {
+        supported: true,
+        fileCount: files.length,
+        shareableCount: shareFiles.length,
+        partialShare: false
+      };
+    }
+
+    if (
+      shareFiles.length > 1 &&
+      navigator.canShare({ files: [shareFiles[0]] })
+    ) {
+      return {
+        supported: true,
+        fileCount: files.length,
+        shareableCount: 1,
+        partialShare: true
+      };
+    }
+  } catch (ignore) {}
+
+  return {
+    supported: false,
+    fileCount: files.length,
+    shareableCount: 0,
+    partialShare: false
+  };
+}
+
+function getAgencyReceivableOwnerShareMetaTHSV2_(
+  payload,
+  shareFiles,
+  partialShare
+) {
+  return [
+    getAgencyReceivableOwnerPayloadPeriodLabelTHSV2_(payload),
+    shareFiles.length + ' file JPG',
+    partialShare ? 'Mode satu file' : 'Native Share'
+  ].filter(Boolean).join(' · ');
+}
+
+
+/**
+ * STATE CONTROLLER
+ */
+function setAgencyReceivableOwnerExportUXStateTHSV2_(nextState, options) {
+  options = options || {};
+
+  const states = AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES;
+  const allowed = Object.keys(states).map(function(key) {
+    return states[key];
+  });
+
+  const safeState = allowed.indexOf(nextState) >= 0
+    ? nextState
+    : states.ERROR;
+
+  agencyReceivableOwnerExportUXStateTHS.state = safeState;
+  agencyReceivableOwnerExportUXStateTHS.busy = [
+    states.PREPARING_PAYLOAD,
+    states.RENDERING,
+    states.DOWNLOADING,
+    states.SHARING
+  ].indexOf(safeState) >= 0;
+
+  if (options.error !== undefined) {
+    agencyReceivableOwnerExportUXStateTHS.error = options.error;
+  }
+
+  renderAgencyReceivableOwnerExportUXStateTHSV2_(
+    safeState,
+    options
+  );
+
+  return agencyReceivableOwnerExportUXStateTHS;
+}
+
+function renderAgencyReceivableOwnerExportUXStateTHSV2_(state, options) {
+  options = options || {};
+
+  const states = AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES;
+  const status = document.getElementById('receivableOwnerExportStatus');
+  const icon = document.getElementById('receivableOwnerExportStatusIcon');
+  const title = document.getElementById('receivableOwnerExportStatusTitle');
+  const message = document.getElementById('receivableOwnerExportStatusMessage');
+  const meta = document.getElementById('receivableOwnerExportStatusMeta');
+  const progressWrap = document.getElementById('receivableOwnerExportProgress');
+  const progressBar = document.getElementById('receivableOwnerExportProgressBar');
+  const progressText = document.getElementById('receivableOwnerExportProgressText');
+  const previewButton = document.getElementById('receivableOwnerPreviewButton');
+  const previewLabel = document.getElementById('receivableOwnerPreviewButtonLabel');
+  const downloadButton = document.getElementById('receivableOwnerDownloadButton');
+  const downloadLabel = document.getElementById('receivableOwnerDownloadButtonLabel');
+  const shareButton = document.getElementById('receivableOwnerShareButton');
+  const shareLabel = document.getElementById('receivableOwnerShareButtonLabel');
+  const resetButton = document.getElementById('receivableOwnerExportStatusReset');
+
+  const configs = {
+    IDLE: {
+      className: 'is-idle',
+      icon: 'MOB',
+      title: 'Owner Mobile JPG siap digunakan',
+      message: 'Preview memakai periode aktif dan data resmi Finance Approved.',
+      progress: 0,
+      buttonLabel: 'Preview Mobile'
+    },
+    PREPARING_PAYLOAD: {
+      className: 'is-loading',
+      icon: '…',
+      title: 'Menyiapkan data Owner Agency',
+      message: 'Membaca payload Finance Approved.',
+      progress: 22,
+      buttonLabel: 'Menyiapkan Data...'
+    },
+    RENDERING: {
+      className: 'is-loading',
+      icon: '◌',
+      title: 'Merender JPG Mobile',
+      message: 'Menyusun halaman portrait 1080 × 1920.',
+      progress: 66,
+      buttonLabel: 'Merender Mobile...'
+    },
+    READY: {
+      className: 'is-ready',
+      icon: '✓',
+      title: 'Preview Owner Agency siap',
+      message: 'Hasil portrait telah dibuka pada tab baru.',
+      progress: 100,
+      buttonLabel: 'Preview Ulang',
+      downloadLabel: 'Download JPG'
+    },
+    DOWNLOADING: {
+      className: 'is-loading',
+      icon: '⇩',
+      title: 'Mengunduh JPG Owner Agency',
+      message: 'File JPG sedang dikirim ke browser.',
+      progress: 50,
+      buttonLabel: 'Preview Mobile',
+      downloadLabel: 'Mengunduh...',
+      shareLabel: 'Share JPG'
+    },
+    SHARING: {
+      className: 'is-loading',
+      icon: '↗',
+      title: 'Menyiapkan Share JPG Owner Agency',
+      message: 'Membuka pilihan share perangkat.',
+      progress: 72,
+      buttonLabel: 'Preview Mobile',
+      downloadLabel: 'Download JPG',
+      shareLabel: 'Membuka Share...'
+    },
+    SUCCESS: {
+      className: 'is-ready',
+      icon: '✓',
+      title: 'JPG Owner Agency berhasil diunduh',
+      message: 'File JPG sudah dikirim ke browser.',
+      progress: 100,
+      buttonLabel: 'Preview Ulang',
+      downloadLabel: 'Download Ulang',
+      shareLabel: 'Share Ulang'
+    },
+    STALE: {
+      className: 'is-idle',
+      icon: '↻',
+      title: 'Filter Owner Agency berubah',
+      message: 'Buat Preview Mobile terbaru sebelum Download atau Share.',
+      progress: 0,
+      buttonLabel: 'Buat Preview Terbaru'
+    },
+    ERROR: {
+      className: 'is-error',
+      icon: '!',
+      title: 'Preview Owner Agency gagal',
+      message: 'Terjadi kesalahan saat menyiapkan export.',
+      progress: 0,
+      buttonLabel: 'Coba Preview Lagi'
+    }
+  };
+
+  const config = configs[state] || configs.ERROR;
+  const progress = Math.max(
+    0,
+    Math.min(
+      Number(
+        options.progress === undefined
+          ? config.progress
+          : options.progress
+      ),
+      100
+    )
+  );
+
+  if (status) {
+    status.classList.remove(
+      'hidden',
+      'is-idle',
+      'is-loading',
+      'is-ready',
+      'is-error'
+    );
+    status.classList.add(config.className);
+    status.setAttribute('data-export-state', state);
+    status.setAttribute(
+      'aria-busy',
+      agencyReceivableOwnerExportUXStateTHS.busy
+        ? 'true'
+        : 'false'
+    );
+  }
+
+  if (icon) icon.textContent = options.icon || config.icon;
+  if (title) title.textContent = options.title || config.title;
+  if (message) message.textContent = options.message || config.message;
+  if (meta) meta.textContent = options.meta || '';
+
+  if (progressWrap) {
+    progressWrap.classList.toggle(
+      'hidden',
+      state === states.IDLE ||
+      state === states.STALE ||
+      state === states.ERROR
+    );
+    progressWrap.setAttribute('aria-valuenow', String(progress));
+  }
+
+  if (progressBar) progressBar.style.width = progress + '%';
+  if (progressText) progressText.textContent = progress + '%';
+
+  if (previewButton) {
+    previewButton.disabled = agencyReceivableOwnerExportUXStateTHS.busy;
+    previewButton.setAttribute(
+      'aria-busy',
+      agencyReceivableOwnerExportUXStateTHS.busy
+        ? 'true'
+        : 'false'
+    );
+  }
+
+  if (previewLabel) {
+    previewLabel.textContent =
+      options.buttonLabel || config.buttonLabel;
+  }
+
+  const downloadEnabled = [
+    states.READY,
+    states.SUCCESS
+  ].indexOf(state) >= 0 &&
+    !!(
+      agencyReceivableOwnerExportUXStateTHS.renderResult &&
+      agencyReceivableOwnerExportUXStateTHS.renderResult.success === true
+    );
+
+  if (downloadButton) {
+    downloadButton.disabled =
+      !downloadEnabled ||
+      agencyReceivableOwnerExportUXStateTHS.busy;
+    downloadButton.classList.toggle(
+      'is-locked',
+      !downloadEnabled
+    );
+    downloadButton.setAttribute(
+      'aria-disabled',
+      downloadButton.disabled ? 'true' : 'false'
+    );
+    downloadButton.setAttribute(
+      'aria-busy',
+      state === states.DOWNLOADING ? 'true' : 'false'
+    );
+    downloadButton.title = downloadEnabled
+      ? 'Unduh hasil Preview Mobile terbaru.'
+      : 'Jalankan Preview Mobile terbaru terlebih dahulu.';
+  }
+
+  if (downloadLabel) {
+    downloadLabel.textContent =
+      options.downloadLabel ||
+      config.downloadLabel ||
+      'Download JPG';
+  }
+
+  const shareCapability =
+    getAgencyReceivableOwnerShareCapabilityTHSV2_();
+
+  const shareEnabled = [
+    states.READY,
+    states.SUCCESS
+  ].indexOf(state) >= 0 &&
+    !!(
+      agencyReceivableOwnerExportUXStateTHS.renderResult &&
+      agencyReceivableOwnerExportUXStateTHS.renderResult.success === true
+    ) &&
+    shareCapability.supported === true;
+
+  if (shareButton) {
+    shareButton.disabled =
+      !shareEnabled ||
+      agencyReceivableOwnerExportUXStateTHS.busy;
+    shareButton.classList.toggle(
+      'is-locked',
+      !shareEnabled
+    );
+    shareButton.setAttribute(
+      'aria-disabled',
+      shareButton.disabled ? 'true' : 'false'
+    );
+    shareButton.setAttribute(
+      'aria-busy',
+      state === states.SHARING ? 'true' : 'false'
+    );
+    shareButton.title = shareEnabled
+      ? (
+          shareCapability.partialShare
+            ? 'Perangkat hanya mendukung satu file per Share.'
+            : 'Bagikan hasil Preview Mobile terbaru.'
+        )
+      : 'Native Share JPG belum tersedia. Gunakan Download JPG.';
+  }
+
+  if (shareLabel) {
+    shareLabel.textContent =
+      options.shareLabel ||
+      config.shareLabel ||
+      'Share JPG';
+  }
+
+  if (resetButton) {
+    resetButton.disabled = agencyReceivableOwnerExportUXStateTHS.busy;
+  }
+}
+
+function resetAgencyReceivableOwnerExportUXTHSV2() {
+  agencyReceivableOwnerExportUXStateTHS.requestId += 1;
+  agencyReceivableOwnerExportUXStateTHS.state =
+    AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.IDLE;
+  agencyReceivableOwnerExportUXStateTHS.busy = false;
+  agencyReceivableOwnerExportUXStateTHS.request = null;
+  agencyReceivableOwnerExportUXStateTHS.requestSignature = '';
+  agencyReceivableOwnerExportUXStateTHS.payload = null;
+  agencyReceivableOwnerExportUXStateTHS.renderResult = null;
+  agencyReceivableOwnerExportUXStateTHS.previewWindow = null;
+  agencyReceivableOwnerExportUXStateTHS.error = null;
+  agencyReceivableOwnerExportUXStateTHS.startedAt = 0;
+  agencyReceivableOwnerExportUXStateTHS.completedAt = 0;
+  agencyReceivableOwnerExportUXStateTHS.lastAction = '';
+
+  setAgencyReceivableOwnerExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.IDLE
+  );
+}
+
+function markAgencyReceivableOwnerExportStaleTHSV2_() {
+  if (agencyReceivableOwnerExportUXStateTHS.busy) return;
+
+  const state = agencyReceivableOwnerExportUXStateTHS.state;
+  const hasActiveResult = !!(
+    agencyReceivableOwnerExportUXStateTHS.renderResult &&
+    agencyReceivableOwnerExportUXStateTHS.renderResult.success === true
+  );
+
+  if (
+    !hasActiveResult &&
+    state === AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.IDLE
+  ) {
+    return;
+  }
+
+  agencyReceivableOwnerExportUXStateTHS.request = null;
+  agencyReceivableOwnerExportUXStateTHS.requestSignature = '';
+  agencyReceivableOwnerExportUXStateTHS.payload = null;
+  agencyReceivableOwnerExportUXStateTHS.renderResult = null;
+  agencyReceivableOwnerExportUXStateTHS.error = null;
+
+  setAgencyReceivableOwnerExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.STALE
+  );
+}
+
+/**
+ * REQUEST & SIGNATURE
+ */
+function buildAgencyReceivableOwnerExportRequestTHSV2_(overrides) {
+  overrides = overrides || {};
+
+  const period = String(
+    overrides.period !== undefined
+      ? overrides.period
+      : getAgencyReceivableOwnerElementValueTHSV2_(
+          'receivablePeriodFilter',
+          'last7'
+        )
+  );
+
+  const startDate = String(
+    overrides.startDate !== undefined
+      ? overrides.startDate
+      : getAgencyReceivableOwnerElementValueTHSV2_(
+          'receivableStartDate',
+          ''
+        )
+  );
+
+  const endDate = String(
+    overrides.endDate !== undefined
+      ? overrides.endDate
+      : getAgencyReceivableOwnerElementValueTHSV2_(
+          'receivableEndDate',
+          ''
+        )
+  );
+
+  const topLimit = Math.max(
+    1,
+    Math.min(
+      Number(
+        overrides.topLimit !== undefined
+          ? overrides.topLimit
+          : getAgencyReceivableOwnerElementValueTHSV2_(
+              'receivableTopLimit',
+              '20'
+            )
+      ),
+      20
+    )
+  );
+
+  return {
+    period: period,
+    startDate: period === 'custom' ? startDate : '',
+    endDate: period === 'custom' ? endDate : '',
+    topLimit: topLimit,
+    metric: 'COLLECTION_RATE',
+    template: 'OWNER_AGENCY_MOBILE',
+    financeBasis: 'APPROVED'
+  };
+}
+
+function validateAgencyReceivableOwnerRequestTHSV2_(request) {
+  if (!request.period) {
+    throw new Error('Periode Owner Agency belum dipilih.');
+  }
+
+  if (request.period === 'custom') {
+    if (!request.startDate || !request.endDate) {
+      throw new Error(
+        'Tanggal awal dan akhir wajib diisi untuk periode custom.'
+      );
+    }
+
+    if (request.startDate > request.endDate) {
+      throw new Error(
+        'Tanggal awal tidak boleh melewati tanggal akhir.'
+      );
+    }
+  }
+
+  if (request.metric !== 'COLLECTION_RATE') {
+    throw new Error('Metric Owner Agency wajib COLLECTION_RATE.');
+  }
+
+  if (request.template !== 'OWNER_AGENCY_MOBILE') {
+    throw new Error('Template Owner Agency tidak sesuai kontrak.');
+  }
+
+  if (request.financeBasis !== 'APPROVED') {
+    throw new Error('Finance basis Owner Agency wajib APPROVED.');
+  }
+}
+
+function createAgencyReceivableOwnerExportSignatureTHSV2_(request) {
+  return [
+    request.period || '',
+    request.startDate || '',
+    request.endDate || '',
+    Number(request.topLimit || 0),
+    'COLLECTION_RATE',
+    'OWNER_AGENCY_MOBILE',
+    'APPROVED'
+  ].join('|');
+}
+
+/**
+ * PAYLOAD & RESULT VALIDATION
+ */
+function validateAgencyReceivableOwnerProductionPayloadTHSV2_(payload) {
+  if (!payload || payload.success !== true) {
+    throw new Error('Payload Owner Agency tidak valid.');
+  }
+
+  const metadata = payload.metadata || {};
+  const scope = payload.scope || {};
+  const integrity = payload.integrity || {};
+  const canvas = payload.presentation &&
+    payload.presentation.canvas || {};
+  const pagination = payload.pagination || {};
+
+  if (metadata.accessScope !== 'AGENCY_OWNER_DISTRIBUTION') {
+    throw new Error('Access scope Owner Agency tidak sesuai.');
+  }
+
+  if (scope.financeBasis !== 'APPROVED') {
+    throw new Error('Finance basis Owner Agency bukan APPROVED.');
+  }
+
+  if (scope.metric !== 'COLLECTION_RATE') {
+    throw new Error('Metric Owner Agency bukan COLLECTION_RATE.');
+  }
+
+  if (scope.template !== 'OWNER_AGENCY_MOBILE') {
+    throw new Error('Template Owner Agency tidak sesuai.');
+  }
+
+  if (integrity.gateStatus === 'FAIL') {
+    throw new Error('Export diblokir karena integrity gate FAIL.');
+  }
+
+  if (
+    Number(canvas.width || 0) !== 1080 ||
+    Number(canvas.height || 0) !== 1920
+  ) {
+    throw new Error('Canvas Owner Agency wajib 1080 × 1920.');
+  }
+
+  if (Number(pagination.rowsPerPage || 0) !== 15) {
+    throw new Error('Pagination Owner Agency wajib 15 agency per halaman.');
+  }
+}
+
+function validateAgencyReceivableOwnerRenderResultTHSV2_(renderResult) {
+  const payload = renderResult.payload || {};
+  const files = Array.isArray(renderResult.files)
+    ? renderResult.files
+    : [];
+  const expectedPages = Number(
+    payload.pagination &&
+    payload.pagination.pageCount || 0
+  );
+
+  if (files.length !== expectedPages) {
+    throw new Error(
+      'Jumlah halaman hasil renderer berbeda dari pagination backend.'
+    );
+  }
+
+  files.forEach(function(file, index) {
+    if (!file.canvas) {
+      throw new Error(
+        'Canvas halaman ' + (index + 1) + ' tidak tersedia.'
+      );
+    }
+
+    if (file.canvas.width !== 1080 || file.canvas.height !== 1920) {
+      throw new Error(
+        'Dimensi halaman ' + (index + 1) + ' tidak sesuai.'
+      );
+    }
+
+    if (!file.blob || Number(file.blob.size || 0) <= 0) {
+      throw new Error(
+        'Blob halaman ' + (index + 1) + ' kosong.'
+      );
+    }
+  });
+}
+
+/**
+ * PREVIEW WINDOW
+ */
+function openAgencyReceivableOwnerPreviewWindowTHSV2_() {
+  const previewWindow = window.open('', '_blank');
+  if (!previewWindow) return null;
+
+  previewWindow.document.open();
+  previewWindow.document.write(
+    '<!doctype html>' +
+    '<html lang="id">' +
+    '<head>' +
+      '<meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>Owner Agency Mobile Preview</title>' +
+      '<style>' +
+        ':root{color-scheme:dark}' +
+        '*{box-sizing:border-box}' +
+        'body{margin:0;background:#06150f;color:#f8fafc;font-family:Arial,Helvetica,sans-serif}' +
+        '.shell{min-height:100vh;padding:18px}' +
+        '.head{position:sticky;top:10px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:760px;margin:0 auto 20px;padding:16px 18px;border:1px solid rgba(255,255,255,.11);border-radius:18px;background:rgba(4,27,20,.94);box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(16px)}' +
+        '.eyebrow{color:#e6c767;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}' +
+        '.title{margin:5px 0 0;font-size:18px}' +
+        '.meta{margin-top:5px;color:rgba(255,255,255,.66);font-size:11px;line-height:1.45}' +
+        '.badge{flex:0 0 auto;padding:8px 12px;border:1px solid rgba(35,197,116,.35);border-radius:999px;color:#9ff0c5;background:rgba(15,122,74,.16);font-size:11px;font-weight:800}' +
+        '.root{display:grid;gap:22px;max-width:760px;margin:0 auto}' +
+        '.card{padding:10px;border:1px solid rgba(255,255,255,.10);border-radius:18px;background:#0d261d;box-shadow:0 24px 70px rgba(0,0,0,.25)}' +
+        '.card-meta{display:flex;justify-content:space-between;gap:12px;margin:0 0 9px;padding:0 3px;color:rgba(255,255,255,.70);font-size:11px}' +
+        '.card img{display:block;width:100%;height:auto;border-radius:12px;background:#fff}' +
+        '.loading,.error{max-width:620px;margin:14vh auto 0;padding:26px;border:1px solid rgba(255,255,255,.10);border-radius:20px;background:#0d261d;text-align:center}' +
+        '.spinner{width:38px;height:38px;margin:0 auto 15px;border:3px solid rgba(255,255,255,.14);border-top-color:#e6c767;border-radius:50%;animation:spin .8s linear infinite}' +
+        '.error{border-color:rgba(248,113,113,.35);background:#2a1515}' +
+        '.error strong{display:block;margin-bottom:8px;color:#fecaca;font-size:17px}' +
+        '.error span{color:#fca5a5;line-height:1.55}' +
+        '@keyframes spin{to{transform:rotate(360deg)}}' +
+        '@media(max-width:600px){.shell{padding:8px}.head{top:6px;align-items:flex-start;padding:13px;border-radius:14px}.title{font-size:15px}.card{padding:6px;border-radius:13px}.card img{border-radius:9px}.card-meta{font-size:9px}}' +
+      '</style>' +
+    '</head>' +
+    '<body>' +
+      '<main class="shell">' +
+        '<header class="head">' +
+          '<div>' +
+            '<div class="eyebrow">Owner Agency Mobile JPG</div>' +
+            '<h1 class="title" id="ownerPreviewTitle">Menyiapkan Preview Mobile</h1>' +
+            '<div class="meta" id="ownerPreviewMeta">Membaca data resmi Finance Approved...</div>' +
+          '</div>' +
+          '<div class="badge" id="ownerPreviewBadge">PROCESSING</div>' +
+        '</header>' +
+        '<section class="root" id="ownerPreviewRoot">' +
+          '<div class="loading">' +
+            '<div class="spinner"></div>' +
+            '<strong id="ownerPreviewLoadingText">Menyiapkan payload Owner Agency...</strong>' +
+          '</div>' +
+        '</section>' +
+      '</main>' +
+    '</body>' +
+    '</html>'
+  );
+  previewWindow.document.close();
+
+  return previewWindow;
+}
+
+function updateAgencyReceivableOwnerPreviewLoadingTHSV2_(
+  previewWindow,
+  text
+) {
+  if (!previewWindow || previewWindow.closed) return;
+
+  const node = previewWindow.document.getElementById(
+    'ownerPreviewLoadingText'
+  );
+
+  if (node) {
+    node.textContent = text || 'Merender Owner Agency Mobile...';
+  }
+}
+
+function renderAgencyReceivableOwnerPreviewResultTHSV2_(
+  previewWindow,
+  renderResult
+) {
+  if (!previewWindow || previewWindow.closed) {
+    throw new Error('Tab preview ditutup sebelum render selesai.');
+  }
+
+  const payload = renderResult.payload || {};
+  const metadata = payload.metadata || {};
+  const scope = payload.scope || {};
+  const integrity = payload.integrity || {};
+  const pagination = payload.pagination || {};
+  const files = Array.isArray(renderResult.files)
+    ? renderResult.files
+    : [];
+
+  const title = previewWindow.document.getElementById('ownerPreviewTitle');
+  const meta = previewWindow.document.getElementById('ownerPreviewMeta');
+  const badge = previewWindow.document.getElementById('ownerPreviewBadge');
+  const root = previewWindow.document.getElementById('ownerPreviewRoot');
+
+  if (title) {
+    title.textContent =
+      metadata.reportTitle || 'Klasemen Collection Rate Agency';
+  }
+
+  if (meta) {
+    meta.textContent = [
+      metadata.projectName || 'The Halimun Salak',
+      scope.periodLabel || '',
+      'Finance ' + (scope.financeBasis || 'APPROVED'),
+      'Gate ' + (integrity.gateStatus || 'PASS'),
+      Number(pagination.rowCount || 0) + ' Agency'
+    ].filter(Boolean).join(' · ');
+  }
+
+  if (badge) {
+    badge.textContent =
+      files.length + ' PAGE' + (files.length > 1 ? 'S' : '');
+  }
+
+  if (!root) {
+    throw new Error('Owner preview root tidak tersedia.');
+  }
+
+  root.innerHTML = '';
+
+  files.forEach(function(file, index) {
+    const card = previewWindow.document.createElement('article');
+    card.className = 'card';
+
+    const cardMeta = previewWindow.document.createElement('div');
+    cardMeta.className = 'card-meta';
+
+    const pageLabel = previewWindow.document.createElement('strong');
+    pageLabel.textContent =
+      'Halaman ' + (index + 1) + ' dari ' + files.length;
+
+    const fileName = previewWindow.document.createElement('span');
+    fileName.textContent =
+      file.fileName || ('Owner_Mobile_Page_' + (index + 1) + '.jpg');
+
+    const image = previewWindow.document.createElement('img');
+    image.src = file.dataUrl;
+    image.alt =
+      file.fileName || ('Owner Agency Mobile halaman ' + (index + 1));
+    image.loading = index === 0 ? 'eager' : 'lazy';
+
+    cardMeta.appendChild(pageLabel);
+    cardMeta.appendChild(fileName);
+    card.appendChild(cardMeta);
+    card.appendChild(image);
+    root.appendChild(card);
+  });
+
+  previewWindow.document.title =
+    'Owner Agency Mobile — JPG Preview';
+
+  try {
+    previewWindow.focus();
+  } catch (ignore) {}
+}
+
+function renderAgencyReceivableOwnerPreviewErrorTHSV2_(
+  previewWindow,
+  error
+) {
+  if (!previewWindow || previewWindow.closed) return;
+
+  const badge = previewWindow.document.getElementById('ownerPreviewBadge');
+  const title = previewWindow.document.getElementById('ownerPreviewTitle');
+  const meta = previewWindow.document.getElementById('ownerPreviewMeta');
+  const root = previewWindow.document.getElementById('ownerPreviewRoot');
+
+  if (badge) badge.textContent = 'ERROR';
+  if (title) title.textContent = 'Preview Owner Agency gagal';
+  if (meta) meta.textContent =
+    'Periksa periode, koneksi, renderer, dan izin popup browser.';
+
+  if (root) {
+    root.innerHTML =
+      '<div class="error">' +
+        '<strong>Preview tidak berhasil dibuat</strong>' +
+        '<span>' +
+          escapeAgencyReceivableOwnerHtmlTHSV2_(
+            error && error.message
+              ? error.message
+              : String(error || 'Unknown error')
+          ) +
+        '</span>' +
+      '</div>';
+  }
+}
+
+/**
+ * META HELPERS
+ */
+function getAgencyReceivableOwnerRequestMetaTHSV2_(request) {
+  return [
+    getAgencyReceivableOwnerPeriodLabelTHSV2_(request.period),
+    'Collection Rate',
+    'Owner Mobile',
+    'Top ' + Number(request.topLimit || 20)
+  ].join(' · ');
+}
+
+function getAgencyReceivableOwnerPayloadMetaTHSV2_(payload) {
+  const scope = payload && payload.scope || {};
+  const integrity = payload && payload.integrity || {};
+  const pagination = payload && payload.pagination || {};
+
+  return [
+    scope.periodLabel || '',
+    'Gate ' + (integrity.gateStatus || 'PASS'),
+    Number(pagination.rowCount || 0) + ' agency',
+    Number(pagination.pageCount || 0) + ' halaman'
+  ].filter(Boolean).join(' · ');
+}
+
+function getAgencyReceivableOwnerReadyMetaTHSV2_(renderResult) {
+  const payload = renderResult && renderResult.payload || {};
+  const scope = payload.scope || {};
+  const files = Array.isArray(renderResult && renderResult.files)
+    ? renderResult.files
+    : [];
+  const duration = agencyReceivableOwnerExportUXStateTHS.startedAt
+    ? Math.max(
+        0,
+        Date.now() -
+          agencyReceivableOwnerExportUXStateTHS.startedAt
+      )
+    : 0;
+
+  return [
+    scope.periodLabel || '',
+    files.length + ' file JPG',
+    formatAgencyReceivableOwnerDurationTHSV2_(duration)
+  ].filter(Boolean).join(' · ');
+}
+
+function getAgencyReceivableOwnerPeriodLabelTHSV2_(period) {
+  const labels = {
+    all: 'Semua Data',
+    today: 'Hari Ini',
+    yesterday: 'Kemarin',
+    last7: '7 Hari Terakhir',
+    last30: '30 Hari Terakhir',
+    lastMonth: 'Bulan Lalu',
+    custom: 'Custom Tanggal'
+  };
+
+  return labels[period] || period || '';
+}
+
+function formatAgencyReceivableOwnerDurationTHSV2_(durationMs) {
+  const seconds = Number(durationMs || 0) / 1000;
+
+  return seconds < 1
+    ? Math.round(Number(durationMs || 0)) + ' ms'
+    : seconds.toLocaleString('id-ID', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      }) + ' detik';
+}
+
+function getAgencyReceivableOwnerElementValueTHSV2_(id, fallback) {
+  const element = document.getElementById(id);
+  if (!element) return fallback;
+
+  return element.value === undefined ||
+    element.value === null
+      ? fallback
+      : element.value;
+}
+
+function closeAgencyReceivableOwnerExportMenuTHSV2_() {
+  const menu = document.getElementById('receivableOwnerExportMenu');
+
+  if (menu && menu.open) {
+    menu.open = false;
+  }
+}
+
+function normalizeAgencyReceivableOwnerErrorTHSV2_(error) {
+  return error instanceof Error
+    ? error
+    : new Error(
+        String(error || 'Preview Owner Agency gagal.')
+      );
+}
+
+function escapeAgencyReceivableOwnerHtmlTHSV2_(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+/**
+ * INITIALIZATION
+ */
+function initializeAgencyReceivableOwnerExportUXTHSV2() {
+  if (agencyReceivableOwnerExportUXInitializedTHS_) return;
+
+  agencyReceivableOwnerExportUXInitializedTHS_ = true;
+
+  AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.FILTER_IDS
+    .forEach(function(id) {
+      const element = document.getElementById(id);
+      if (!element) return;
+
+      element.addEventListener(
+        id.indexOf('Date') >= 0 ? 'change' : 'change',
+        markAgencyReceivableOwnerExportStaleTHSV2_
+      );
+    });
+
+  setAgencyReceivableOwnerExportUXStateTHSV2_(
+    AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.IDLE
+  );
+}
+
+/**
+ * DIAGNOSTIC TESTS
+ */
+function testAgencyReceivableOwnerPreviewUXTHSV2() {
+
+  const requiredIds = [
+    'receivableOwnerExportWorkspace',
+    'receivableOwnerPreviewButton',
+    'receivableOwnerDownloadButton',
+    'receivableOwnerShareButton',
+    'receivableOwnerExportStatus',
+    'receivableOwnerExportStatusIcon',
+    'receivableOwnerExportStatusTitle',
+    'receivableOwnerExportStatusMessage',
+    'receivableOwnerExportStatusMeta',
+    'receivableOwnerExportProgress',
+    'receivableOwnerExportProgressBar',
+    'receivableOwnerExportProgressText',
+    'receivableOwnerExportStatusReset'
+  ];
+
+  const missingIds = requiredIds.filter(function(id) {
+    return !document.getElementById(id);
+  });
+
+  const duplicateIds = requiredIds.filter(function(id) {
+    return document.querySelectorAll('#' + id).length > 1;
+  });
+
+  const requiredFunctions = [
+    'handleAgencyReceivableOwnerPreviewTHSV2',
+    'handleAgencyReceivableOwnerDownloadTHSV2',
+    'handleAgencyReceivableOwnerShareTHSV2',
+    'fetchAgencyReceivableOwnerMobilePayloadTHSV2',
+    'renderAgencyReceivableOwnerMobilePagesTHSV2',
+    'resetAgencyReceivableOwnerExportUXTHSV2'
+  ];
+
+  const missingFunctions = requiredFunctions.filter(function(name) {
+    return typeof window[name] !== 'function';
+  });
+
+  const downloadButton = document.getElementById(
+    'receivableOwnerDownloadButton'
+  );
+  const shareButton = document.getElementById(
+    'receivableOwnerShareButton'
+  );
+
+  const result = {
+    success:
+      !missingIds.length &&
+      !duplicateIds.length &&
+      !missingFunctions.length &&
+      !!downloadButton &&
+      !!shareButton,
+    stage: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STAGE,
+    version: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.VERSION,
+    missingIds: missingIds,
+    duplicateIds: duplicateIds,
+    missingFunctions: missingFunctions,
+    rendererReady:
+      typeof renderAgencyReceivableOwnerMobilePagesTHSV2 === 'function',
+    previewReady:
+      typeof handleAgencyReceivableOwnerPreviewTHSV2 === 'function',
+    downloadReady:
+      typeof handleAgencyReceivableOwnerDownloadTHSV2 === 'function',
+    shareReady:
+      typeof handleAgencyReceivableOwnerShareTHSV2 === 'function',
+    downloadEnabled:
+      !!downloadButton && downloadButton.disabled === false,
+    downloadLocked:
+      !!downloadButton && downloadButton.disabled === true,
+    shareSupported:
+      getAgencyReceivableOwnerShareCapabilityTHSV2_().supported,
+    shareEnabled:
+      !!shareButton && shareButton.disabled === false,
+    shareLocked:
+      !!shareButton && shareButton.disabled === true,
+    currentState:
+      agencyReceivableOwnerExportUXStateTHS.state
+  };
+
+  console.table(result);
+  return result;
+}
+
+function testAgencyReceivableOwnerPreviewIntegrationTHSV2(overrides) {
+  const startedAt = Date.now();
+
+  return handleAgencyReceivableOwnerPreviewTHSV2(
+    overrides || {
+      period: 'all',
+      topLimit: 20
+    }
+  ).then(function(renderResult) {
+    const payload = renderResult && renderResult.payload || {};
+    const files = renderResult && Array.isArray(renderResult.files)
+      ? renderResult.files
+      : [];
+    const errors = [];
+
+    if (!renderResult || renderResult.success !== true) {
+      errors.push('Render result Owner Agency tidak tersedia.');
+    }
+
+    if (
+      agencyReceivableOwnerExportUXStateTHS.state !==
+      AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.READY
+    ) {
+      errors.push('Owner Export state belum READY.');
+    }
+
+    if (payload.scope && payload.scope.financeBasis !== 'APPROVED') {
+      errors.push('Finance basis Owner wajib APPROVED.');
+    }
+
+    if (payload.scope && payload.scope.metric !== 'COLLECTION_RATE') {
+      errors.push('Metric Owner wajib COLLECTION_RATE.');
+    }
+
+    if (
+      payload.scope &&
+      payload.scope.template !== 'OWNER_AGENCY_MOBILE'
+    ) {
+      errors.push('Template Owner tidak sesuai.');
+    }
+
+    if (
+      Number(
+        payload.presentation &&
+        payload.presentation.canvas &&
+        payload.presentation.canvas.width || 0
+      ) !== 1080 ||
+      Number(
+        payload.presentation &&
+        payload.presentation.canvas &&
+        payload.presentation.canvas.height || 0
+      ) !== 1920
+    ) {
+      errors.push('Canvas Owner bukan 1080 × 1920.');
+    }
+
+    const result = {
+      success: errors.length === 0,
+      stage: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STAGE,
+      version: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.VERSION,
+      state: agencyReceivableOwnerExportUXStateTHS.state,
+      metric: payload.scope && payload.scope.metric || '',
+      template: payload.scope && payload.scope.template || '',
+      financeBasis: payload.scope && payload.scope.financeBasis || '',
+      gateStatus: payload.integrity && payload.integrity.gateStatus || '',
+      rowCount:
+        payload.pagination && payload.pagination.rowCount || 0,
+      rowsPerPage:
+        payload.pagination && payload.pagination.rowsPerPage || 0,
+      renderedPageCount: files.length,
+      popupOpened: !!(
+        agencyReceivableOwnerExportUXStateTHS.previewWindow &&
+        !agencyReceivableOwnerExportUXStateTHS.previewWindow.closed
+      ),
+      downloadEnabled: !!(
+        document.getElementById('receivableOwnerDownloadButton') &&
+        !document.getElementById('receivableOwnerDownloadButton').disabled
+      ),
+      shareSupported:
+        getAgencyReceivableOwnerShareCapabilityTHSV2_().supported,
+      shareEnabled: !!(
+        document.getElementById('receivableOwnerShareButton') &&
+        !document.getElementById('receivableOwnerShareButton').disabled
+      ),
+      durationMs: Date.now() - startedAt,
+      errors: errors
+    };
+
+    console.table(result);
+
+    if (errors.length) {
+      console.error(
+        'Owner Agency Preview Integration errors:',
+        errors
+      );
+    }
+
+    return result;
+  });
+}
+
+
+function testAgencyReceivableOwnerDownloadIntegrationTHSV2() {
+  const stateBefore =
+    agencyReceivableOwnerExportUXStateTHS.state;
+  const renderResult =
+    agencyReceivableOwnerExportUXStateTHS.renderResult;
+  const files = renderResult && Array.isArray(renderResult.files)
+    ? renderResult.files
+    : [];
+  const errors = [];
+
+  try {
+    validateAgencyReceivableOwnerDownloadReadyTHSV2_();
+  } catch (error) {
+    errors.push(error.message);
+  }
+
+  const downloadButton = document.getElementById(
+    'receivableOwnerDownloadButton'
+  );
+  const shareButton = document.getElementById(
+    'receivableOwnerShareButton'
+  );
+
+  const result = {
+    success:
+      errors.length === 0 &&
+      [AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.READY,
+       AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.SUCCESS]
+        .indexOf(stateBefore) >= 0 &&
+      files.length > 0 &&
+      !!downloadButton &&
+      downloadButton.disabled === false &&
+      !!shareButton,
+    stage: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STAGE,
+    version: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.VERSION,
+    state: stateBefore,
+    renderedFileCount: files.length,
+    downloadEnabled:
+      !!downloadButton && downloadButton.disabled === false,
+    shareLocked:
+      !!shareButton && shareButton.disabled === true,
+    signature:
+      agencyReceivableOwnerExportUXStateTHS.requestSignature || '',
+    errors: errors
+  };
+
+  console.table(result);
+  return result;
+}
+
+
+function testAgencyReceivableOwnerShareIntegrationTHSV2() {
+  const stateBefore =
+    agencyReceivableOwnerExportUXStateTHS.state;
+  const errors = [];
+  let context = null;
+
+  try {
+    context = validateAgencyReceivableOwnerShareReadyTHSV2_();
+  } catch (error) {
+    errors.push(error.message);
+  }
+
+  const shareButton = document.getElementById(
+    'receivableOwnerShareButton'
+  );
+  const capability =
+    getAgencyReceivableOwnerShareCapabilityTHSV2_();
+
+  const result = {
+    success:
+      errors.length === 0 &&
+      [AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.READY,
+       AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STATES.SUCCESS]
+        .indexOf(stateBefore) >= 0 &&
+      capability.supported === true &&
+      !!shareButton &&
+      shareButton.disabled === false,
+    stage: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.STAGE,
+    version: AGENCY_RECEIVABLE_OWNER_EXPORT_UX_V2.VERSION,
+    state: stateBefore,
+    nativeShareAvailable:
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function',
+    canShareAvailable:
+      typeof navigator !== 'undefined' &&
+      typeof navigator.canShare === 'function',
+    sourceFileCount: capability.fileCount,
+    shareableFileCount: capability.shareableCount,
+    partialShare: capability.partialShare,
+    shareEnabled:
+      !!shareButton && shareButton.disabled === false,
+    signature:
+      agencyReceivableOwnerExportUXStateTHS.requestSignature || '',
+    errors: errors
+  };
+
+  console.table(result);
+  return result;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  window.setTimeout(
+    initializeAgencyReceivableOwnerExportUXTHSV2,
+    320
+  );
+});
+
+window.handleAgencyReceivableOwnerPreviewTHSV2 =
+  handleAgencyReceivableOwnerPreviewTHSV2;
+window.handleAgencyReceivableOwnerDownloadTHSV2 =
+  handleAgencyReceivableOwnerDownloadTHSV2;
+window.handleAgencyReceivableOwnerShareTHSV2 =
+  handleAgencyReceivableOwnerShareTHSV2;
+window.resetAgencyReceivableOwnerExportUXTHSV2 =
+  resetAgencyReceivableOwnerExportUXTHSV2;
+window.initializeAgencyReceivableOwnerExportUXTHSV2 =
+  initializeAgencyReceivableOwnerExportUXTHSV2;
+window.markAgencyReceivableOwnerExportStaleTHSV2_ =
+  markAgencyReceivableOwnerExportStaleTHSV2_;
+window.testAgencyReceivableOwnerPreviewUXTHSV2 =
+  testAgencyReceivableOwnerPreviewUXTHSV2;
+window.testAgencyReceivableOwnerPreviewIntegrationTHSV2 =
+  testAgencyReceivableOwnerPreviewIntegrationTHSV2;
+window.testAgencyReceivableOwnerDownloadIntegrationTHSV2 =
+  testAgencyReceivableOwnerDownloadIntegrationTHSV2;
+window.testAgencyReceivableOwnerShareIntegrationTHSV2 =
+  testAgencyReceivableOwnerShareIntegrationTHSV2;
+window.setAgencyReceivableOwnerExportUXStateTHSV2_ =
+  setAgencyReceivableOwnerExportUXStateTHSV2_;
+</script>

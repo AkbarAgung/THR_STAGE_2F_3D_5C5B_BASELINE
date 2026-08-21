@@ -1,0 +1,488 @@
+<script>
+  /**
+   * =========================================================
+   * STAGE 2F.3D.3-R1 — MICRO SEMANTIC UI PATCH
+   * CLIENT ONLY / NO DB / NO BACKEND
+   * Version: 2F.3D.3-R1-v1.0.0
+   * =========================================================
+   *
+   * PURPOSE
+   * -------
+   * Clean up remaining legacy "kavling" wording in Detail Buyer
+   * after 2F.3D.3 already passed technically.
+   *
+   * SAFETY CONTRACT
+   * ---------------
+   * - Client-side wording only.
+   * - No backend function changes.
+   * - No database writes.
+   * - No financial calculation changes.
+   * - No transaction snapshot changes.
+   * - No Harga Deal engine changes.
+   * - No feature flag changes.
+   * - Loaded AFTER JS_Stage2F_Detail_Transaction_Buyer.
+   */
+
+  (function () {
+    "use strict";
+
+    const STATE = {
+      version: "2F.3D.3-R1-v1.0.0",
+      lastBuyerResult: null,
+      observer: null,
+      patchError: "",
+    };
+
+    function txt(value) {
+      return String(value == null ? "" : value).trim();
+    }
+
+    function n(value) {
+      const parsed = Number(value || 0);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    function portfolioCounts(summary) {
+      summary = summary || {};
+
+      const total = n(summary.totalAssetReferences) || n(summary.totalKavling);
+
+      const nup = n(summary.totalNupRights);
+      const physical = n(summary.totalPhysicalKavling);
+
+      const unknown = Object.prototype.hasOwnProperty.call(
+        summary,
+        "totalUnknownReferences",
+      )
+        ? n(summary.totalUnknownReferences)
+        : Math.max(total - nup - physical, 0);
+
+      return {
+        total: total,
+        nup: nup,
+        physical: physical,
+        unknown: unknown,
+      };
+    }
+
+    function portfolioLabel(summary, compact) {
+      const c = portfolioCounts(summary);
+
+      if (c.nup > 0 && c.physical === 0 && c.unknown === 0) {
+        return c.nup + " Hak Pilih NUP";
+      }
+
+      if (c.physical > 0 && c.nup === 0 && c.unknown === 0) {
+        return c.physical + " Kavling Fisik";
+      }
+
+      const parts = [];
+
+      if (c.physical > 0) {
+        parts.push(c.physical + (compact ? " Kavling" : " Kavling Fisik"));
+      }
+
+      if (c.nup > 0) {
+        parts.push(c.nup + (compact ? " NUP" : " Hak Pilih NUP"));
+      }
+
+      if (c.unknown > 0) {
+        parts.push(c.unknown + " Legacy");
+      }
+
+      if (parts.length) {
+        return parts.join(" · ");
+      }
+
+      return c.total + " Referensi";
+    }
+
+    function setTextIfDifferent(el, value) {
+      if (!el || value == null) return false;
+
+      const next = String(value);
+
+      if (txt(el.textContent) === txt(next)) {
+        return false;
+      }
+
+      el.textContent = next;
+      return true;
+    }
+
+    function replaceExactText(root, from, to) {
+      if (!root) return 0;
+
+      let changed = 0;
+
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+
+      const nodes = [];
+
+      while (walker.nextNode()) {
+        nodes.push(walker.currentNode);
+      }
+
+      nodes.forEach(function (node) {
+        const current = txt(node.nodeValue);
+
+        if (current === from) {
+          node.nodeValue = to;
+          changed++;
+        }
+      });
+
+      return changed;
+    }
+
+    function replaceTextContains(root, from, to) {
+      if (!root) return 0;
+
+      let changed = 0;
+
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+
+      const nodes = [];
+
+      while (walker.nextNode()) {
+        nodes.push(walker.currentNode);
+      }
+
+      nodes.forEach(function (node) {
+        const current = String(node.nodeValue || "");
+
+        if (current.includes(from)) {
+          node.nodeValue = current.split(from).join(to);
+          changed++;
+        }
+      });
+
+      return changed;
+    }
+
+    function patchStaticBuyerPageLabels() {
+      const page = document.getElementById("page-detail-buyer");
+
+      if (!page) return;
+
+      const staticTitle = page.querySelector(
+        ":scope > .section:first-child .section-title",
+      );
+
+      setTextIfDifferent(staticTitle, "Detail Buyer / Portfolio Buyer");
+
+      const pageSubtitle = document.querySelector(".page-subtitle");
+
+      // Only change the global hero subtitle if Detail Buyer is active.
+      if (!page.classList.contains("hidden") && pageSubtitle) {
+        setTextIfDifferent(
+          pageSubtitle,
+          "Monitoring buyer, Hak Pilih NUP, dan Physical Kavling.",
+        );
+      }
+    }
+
+    function patchBuyerMainContent(result) {
+      const content = document.getElementById("buyerDetailContent");
+
+      if (!content) return;
+
+      const summary = result && result.summary ? result.summary : {};
+
+      // Keep Stage 2F semantic section title.
+      content
+        .querySelectorAll(".buyer-main-r8-section-title-ths")
+        .forEach(function (el) {
+          const current = txt(el.textContent);
+
+          if (current === "Daftar Kavling Buyer") {
+            setTextIfDifferent(el, "Portfolio Buyer");
+          }
+        });
+
+      content
+        .querySelectorAll(".buyer-main-r8-section-sub-ths")
+        .forEach(function (el) {
+          const current = txt(el.textContent);
+
+          if (current.includes("Semua kavling aktif milik buyer")) {
+            setTextIfDifferent(
+              el,
+              "Seluruh referensi aktif buyer, dipisahkan sebagai Hak Pilih NUP atau Physical Kavling, beserta harga deal dan progress pembayaran.",
+            );
+          }
+        });
+
+      replaceExactText(
+        content,
+        "Buyer ini belum memiliki transaksi kavling aktif.",
+        "Buyer ini belum memiliki referensi transaksi aktif.",
+      );
+
+      // Hero / outer badges remain dynamic based on portfolio.
+      const dynamicLabel = portfolioLabel(summary, false);
+
+      const badge = document.getElementById("buyerDetailBadge");
+
+      if (badge && dynamicLabel) {
+        const badgeNode = badge.querySelector(".badge");
+
+        if (badgeNode) {
+          setTextIfDifferent(badgeNode, dynamicLabel);
+        }
+      }
+
+      const heroBadge = content.querySelector(".buyer-main-r8-badge-ths");
+
+      if (heroBadge && dynamicLabel) {
+        setTextIfDifferent(heroBadge, dynamicLabel);
+      }
+    }
+
+    function patchBuyerHargaDealCard(result) {
+      const card = document.getElementById("buyerHargaDealCardTHS");
+
+      if (!card) return;
+
+      const summary = result && result.summary ? result.summary : {};
+
+      const label = portfolioLabel(summary, false);
+
+      // 1. "Buyer · 11 kavling" -> dynamic portfolio wording.
+      const detailSub = card.querySelector(".detail-sub");
+
+      if (detailSub) {
+        const raw = txt(detailSub.textContent);
+        const buyerName =
+          result && result.buyer && result.buyer.namaBuyer
+            ? result.buyer.namaBuyer
+            : raw.split("·")[0].trim();
+
+        setTextIfDifferent(detailSub, (buyerName || "-") + " · " + label);
+      }
+
+      // 2. Neutralize title inside financial card.
+      const finalTitle = card.querySelector(".buyer-final-price-title-ths");
+
+      setTextIfDifferent(finalTitle, "Akumulasi seluruh referensi aktif buyer");
+
+      // 3. Replace remaining portfolio-level legacy wording.
+      replaceExactText(
+        card,
+        "Estimasi Tagihan Semua Kavling",
+        "Estimasi Tagihan Portfolio",
+      );
+
+      replaceExactText(
+        card,
+        "Sisa Estimasi Semua Kavling",
+        "Sisa Estimasi Portfolio",
+      );
+
+      replaceTextContains(
+        card,
+        "Final resmi: belum tersedia karena masih ada kavling Belum Final.",
+        "Final resmi: belum tersedia karena masih ada referensi Belum Final.",
+      );
+
+      replaceTextContains(
+        card,
+        "Estimasi semua kavling:",
+        "Estimasi seluruh referensi:",
+      );
+
+      // Warning sentence only — do not alter physical-kavling labels elsewhere.
+      replaceTextContains(card, "kavling tidak aman", "referensi tidak aman");
+
+      replaceTextContains(card, "kavling fee menipis", "referensi fee menipis");
+    }
+
+    function patchAllBuyerSemanticLabels(result) {
+      try {
+        STATE.patchError = "";
+
+        patchStaticBuyerPageLabels();
+        patchBuyerMainContent(result);
+        patchBuyerHargaDealCard(result);
+      } catch (error) {
+        STATE.patchError =
+          error && error.message ? error.message : String(error || "");
+
+        console.error("[STAGE 2F.3D.3-R1][UI_PATCH_ERROR]", error);
+      }
+    }
+
+    function observeAsyncBuyerHargaDeal(result) {
+      const host = document.getElementById("buyerHargaDealCardTHS");
+
+      if (!host) return;
+
+      if (STATE.observer) {
+        STATE.observer.disconnect();
+        STATE.observer = null;
+      }
+
+      STATE.observer = new MutationObserver(function () {
+        // Patch after JS_HargaDeal asynchronously renders.
+        patchBuyerHargaDealCard(STATE.lastBuyerResult || result);
+      });
+
+      STATE.observer.observe(host, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+
+      // Also run once immediately in case content is already present.
+      patchBuyerHargaDealCard(result);
+    }
+
+    // -------------------------------------------------------
+    // Wrap the CURRENT Stage 2F.3D.3 buyer renderer.
+    // -------------------------------------------------------
+    const previousRenderBuyerDetail = window.renderBuyerDetail;
+
+    if (typeof previousRenderBuyerDetail === "function") {
+      window.renderBuyerDetail = function renderBuyerDetailStage2F3D3R1THR(
+        result,
+      ) {
+        STATE.lastBuyerResult = result || null;
+
+        previousRenderBuyerDetail.apply(this, arguments);
+
+        patchAllBuyerSemanticLabels(result);
+        observeAsyncBuyerHargaDeal(result);
+
+        // One delayed pass protects against other async UI consumers.
+        setTimeout(function () {
+          patchAllBuyerSemanticLabels(STATE.lastBuyerResult);
+        }, 350);
+      };
+    }
+
+    // -------------------------------------------------------
+    // Wrap current showPage to repair static page wording.
+    // Preserve all previous wrappers.
+    // -------------------------------------------------------
+    const previousShowPage = window.showPage;
+
+    if (typeof previousShowPage === "function") {
+      window.showPage = function showPageStage2F3D3R1THR(pageName, button) {
+        const value = previousShowPage.apply(this, arguments);
+
+        if (pageName === "detail-buyer") {
+          setTimeout(patchStaticBuyerPageLabels, 0);
+        }
+
+        return value;
+      };
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+      patchStaticBuyerPageLabels();
+    });
+
+    /**
+     * Browser verifier.
+     *
+     * TEST:
+     * 1. Open Detail Buyer.
+     * 2. Load one buyer.
+     * 3. Wait until Harga Deal Buyer card is rendered.
+     * 4. Run:
+     *    verifyStage2FDetailTransactionBuyerR1THR()
+     */
+    window.verifyStage2FDetailTransactionBuyerR1THR =
+      function verifyStage2FDetailTransactionBuyerR1THR() {
+        const page = document.getElementById("page-detail-buyer");
+
+        const content = document.getElementById("buyerDetailContent");
+
+        const card = document.getElementById("buyerHargaDealCardTHS");
+
+        const result = STATE.lastBuyerResult || {};
+
+        const summary = result.summary || {};
+
+        const expectedLabel = portfolioLabel(summary, false);
+
+        const staticTitle = page
+          ? page.querySelector(":scope > .section:first-child .section-title")
+          : null;
+
+        const pageSubtitle = document.querySelector(".page-subtitle");
+
+        const badgeText = txt(
+          document.getElementById("buyerDetailBadge")?.textContent,
+        );
+
+        const hargaDealSub = txt(
+          card?.querySelector(".detail-sub")?.textContent,
+        );
+
+        const finalTitle = txt(
+          card?.querySelector(".buyer-final-price-title-ths")?.textContent,
+        );
+
+        const contentText = txt(content?.textContent);
+
+        const cardText = txt(card?.textContent);
+
+        const checks = {
+          buyerLoaded: !!(result && result.buyer && result.buyer.idBuyer),
+
+          staticTitleCorrect:
+            txt(staticTitle?.textContent) === "Detail Buyer / Portfolio Buyer",
+
+          subtitleCorrect:
+            !page ||
+            page.classList.contains("hidden") ||
+            txt(pageSubtitle?.textContent) ===
+              "Monitoring buyer, Hak Pilih NUP, dan Physical Kavling.",
+
+          dynamicBadgeCorrect:
+            !expectedLabel || badgeText.includes(expectedLabel),
+
+          portfolioHeadingExists: contentText.includes("Portfolio Stage 2F"),
+
+          legacyListHeadingRemoved: !contentText.includes(
+            "Daftar Kavling Buyer",
+          ),
+
+          hargaDealSubtitleDynamic:
+            !expectedLabel || hargaDealSub.includes(expectedLabel),
+
+          hargaDealTitleNeutral:
+            !card || finalTitle === "Akumulasi seluruh referensi aktif buyer",
+
+          oldKavlingCountPhraseRemoved: !cardText.match(/\b\d+\s+kavling\b/i),
+
+          oldAllKavlingTitleRemoved: !cardText.includes(
+            "Akumulasi semua kavling aktif milik buyer",
+          ),
+
+          patchErrorEmpty: STATE.patchError === "",
+        };
+
+        const success = Object.values(checks).every(Boolean);
+
+        const payload = {
+          stage: "2F.3D.3-R1",
+          version: STATE.version,
+          mode: "BROWSER_VERIFY_CLIENT_ONLY",
+          status: success ? "PASS" : "FAIL",
+          success: success,
+          portfolio: portfolioCounts(summary),
+          expectedLabel: expectedLabel,
+          checks: checks,
+          patchError: STATE.patchError,
+        };
+
+        console.log(
+          "[STAGE 2F.3D.3-R1][BROWSER_VERIFY] " + JSON.stringify(payload),
+        );
+
+        return payload;
+      };
+  })();
+</script>

@@ -1,0 +1,808 @@
+<script>
+/**
+ * =========================================================
+ * JS_Receivable_Owner_Mobile_Renderer.html
+ * STAGE 2E.1D.5D.1 — OWNER AGENCY MOBILE JPG RENDERER
+ * =========================================================
+ *
+ * ISOLATED RENDERER
+ * - Tidak mengubah renderer managerial 5B.2.
+ * - Tidak menghitung ulang formula bisnis.
+ * - Data hanya dari endpoint Owner Mobile Adapter.
+ * - Finance basis wajib APPROVED.
+ * - Metric dikunci COLLECTION_RATE.
+ * - Canvas 1080 x 1920 portrait.
+ * - Maksimum 15 agency per halaman.
+ */
+
+const AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2 = Object.freeze({
+  STAGE: '2E.1D.5D.1',
+  VERSION: '2E.1D.5D.1-owner-mobile-renderer-v1.1',
+  WIDTH: 1080,
+  HEIGHT: 1920,
+  ROWS_PER_PAGE: 15,
+  JPEG_QUALITY: 0.92,
+  METRIC: 'COLLECTION_RATE',
+  TEMPLATE: 'OWNER_AGENCY_MOBILE'
+});
+
+let agencyReceivableOwnerMobileLastPayloadTHS_ = null;
+let agencyReceivableOwnerMobileLastRenderTHS_ = null;
+
+function fetchAgencyReceivableOwnerMobilePayloadTHSV2(overrides) {
+  const request = buildAgencyReceivableOwnerMobileRequestTHSV2_(overrides || {});
+
+  if (
+    !window.API ||
+    typeof API.getAgencyReceivableOwnerMobileExportPayloadTHSV2 !== 'function'
+  ) {
+    return Promise.reject(
+      new Error('API Owner Agency Mobile belum tersedia di JS_API.html.')
+    );
+  }
+
+  return API.getAgencyReceivableOwnerMobileExportPayloadTHSV2(request)
+    .then(function(payload) {
+      validateAgencyReceivableOwnerMobilePayloadTHSV2_(payload);
+      agencyReceivableOwnerMobileLastPayloadTHS_ = payload;
+      return payload;
+    });
+}
+
+function renderAgencyReceivableOwnerMobilePagesTHSV2(payload) {
+  validateAgencyReceivableOwnerMobilePayloadTHSV2_(payload);
+
+  return ensureAgencyReceivableCanvasBrandAssetTHSV2_()
+    .catch(function() {
+      return null;
+    })
+    .then(function(logoImage) {
+      const pages = payload.pagination && Array.isArray(payload.pagination.pages)
+        ? payload.pagination.pages
+        : [];
+
+      const safePages = pages.length
+        ? pages
+        : [{ page: 1, pageCount: 1, rowCount: 0, rows: [] }];
+
+      const canvases = safePages.map(function(page) {
+        return drawAgencyReceivableOwnerMobilePageTHSV2_(
+          payload,
+          page,
+          logoImage
+        );
+      });
+
+      return Promise.all(
+        canvases.map(function(canvas, index) {
+          return convertAgencyReceivableOwnerMobileCanvasToFileTHSV2_(
+            canvas,
+            payload,
+            safePages[index]
+          );
+        })
+      ).then(function(files) {
+        const result = {
+          success: true,
+          stage: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.STAGE,
+          version: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.VERSION,
+          payload: payload,
+          pageCount: files.length,
+          files: files
+        };
+
+        agencyReceivableOwnerMobileLastRenderTHS_ = result;
+        return result;
+      });
+    });
+}
+
+function buildAgencyReceivableOwnerMobileExportTHSV2(overrides) {
+  return fetchAgencyReceivableOwnerMobilePayloadTHSV2(overrides || {})
+    .then(renderAgencyReceivableOwnerMobilePagesTHSV2);
+}
+
+function previewAgencyReceivableOwnerMobileRendererTHSV2(overrides) {
+  const previewWindow = window.open('', '_blank');
+
+  if (!previewWindow) {
+    return Promise.reject(
+      new Error('Popup preview diblokir browser. Izinkan popup lalu jalankan ulang.')
+    );
+  }
+
+  previewWindow.document.write(
+    '<!doctype html><html><head><title>Owner Agency Mobile JPG Preview</title>' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>' +
+    'body{margin:0;background:#071711;color:#fff;font-family:Arial,sans-serif}' +
+    '.wrap{padding:18px;display:grid;gap:22px;max-width:760px;margin:auto}' +
+    '.head{position:sticky;top:8px;z-index:3;padding:16px;border-radius:18px;background:rgba(4,27,20,.94);border:1px solid rgba(255,255,255,.12)}' +
+    '.head h1{margin:0 0 6px;font-size:20px}.head p{margin:0;color:#b8c8c0}' +
+    '.card{padding:10px;border-radius:18px;background:#0d261d;border:1px solid rgba(255,255,255,.1)}' +
+    '.meta{margin:0 0 8px;color:#b8c8c0;font-size:12px}' +
+    'img{display:block;width:100%;height:auto;border-radius:12px}' +
+    '</style></head><body><main class="wrap"><header class="head">' +
+    '<h1>Owner Agency Mobile Preview</h1><p id="ownerMobileStatus">Menyiapkan Canvas 1080 × 1920...</p>' +
+    '</header><section id="ownerMobileRoot"></section></main></body></html>'
+  );
+  previewWindow.document.close();
+
+  return buildAgencyReceivableOwnerMobileExportTHSV2(overrides || {})
+    .then(function(result) {
+      const root = previewWindow.document.getElementById('ownerMobileRoot');
+      const status = previewWindow.document.getElementById('ownerMobileStatus');
+
+      if (status) {
+        status.textContent =
+          'Selesai · ' + result.files.length + ' halaman portrait.';
+      }
+
+      root.innerHTML = '';
+
+      result.files.forEach(function(file, index) {
+        const card = previewWindow.document.createElement('article');
+        card.className = 'card';
+
+        const meta = previewWindow.document.createElement('p');
+        meta.className = 'meta';
+        meta.textContent =
+          'Halaman ' + (index + 1) + ' dari ' + result.files.length +
+          ' · ' + file.fileName;
+
+        const image = previewWindow.document.createElement('img');
+        image.src = file.dataUrl;
+        image.alt = file.fileName;
+
+        card.appendChild(meta);
+        card.appendChild(image);
+        root.appendChild(card);
+      });
+
+      return result;
+    });
+}
+
+function testAgencyReceivableOwnerMobileRendererStaticTHSV2() {
+  const requiredFunctions = [
+    'fetchAgencyReceivableOwnerMobilePayloadTHSV2',
+    'renderAgencyReceivableOwnerMobilePagesTHSV2',
+    'buildAgencyReceivableOwnerMobileExportTHSV2',
+    'previewAgencyReceivableOwnerMobileRendererTHSV2',
+    'testAgencyReceivableOwnerMobileRendererTHSV2'
+  ];
+
+  const missingFunctions = requiredFunctions.filter(function(name) {
+    return typeof window[name] !== 'function';
+  });
+
+  const result = {
+    success:
+      missingFunctions.length === 0 &&
+      !!(
+        window.API &&
+        typeof API.getAgencyReceivableOwnerMobileExportPayloadTHSV2 === 'function'
+      ),
+    stage: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.STAGE,
+    version: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.VERSION,
+    missingFunctions: missingFunctions,
+    apiReady: !!(
+      window.API &&
+      typeof API.getAgencyReceivableOwnerMobileExportPayloadTHSV2 === 'function'
+    ),
+    width: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.WIDTH,
+    height: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.HEIGHT,
+    rowsPerPage: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.ROWS_PER_PAGE
+  };
+
+  console.table(result);
+  return result;
+}
+
+function testAgencyReceivableOwnerMobileRendererTHSV2(overrides) {
+  const startedAt = Date.now();
+
+  return buildAgencyReceivableOwnerMobileExportTHSV2(overrides || {
+    period: 'all',
+    topLimit: 20
+  })
+    .then(function(renderResult) {
+      const payload = renderResult.payload || {};
+      const files = Array.isArray(renderResult.files)
+        ? renderResult.files
+        : [];
+      const errors = [];
+      const expectedPages = Number(
+        payload.pagination && payload.pagination.pageCount || 0
+      );
+
+      if (files.length !== expectedPages) {
+        errors.push('Rendered page count berbeda dari pagination.');
+      }
+
+      files.forEach(function(file, index) {
+        if (!file.canvas) {
+          errors.push('Canvas halaman ' + (index + 1) + ' tidak tersedia.');
+          return;
+        }
+        if (file.canvas.width !== 1080 || file.canvas.height !== 1920) {
+          errors.push('Dimensi halaman ' + (index + 1) + ' tidak sesuai.');
+        }
+        if (!file.blob || Number(file.blob.size || 0) <= 0) {
+          errors.push('Blob halaman ' + (index + 1) + ' kosong.');
+        }
+      });
+
+      const result = {
+        success: errors.length === 0,
+        stage: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.STAGE,
+        version: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.VERSION,
+        metric: payload.scope && payload.scope.metric || '',
+        template: payload.scope && payload.scope.template || '',
+        financeBasis: payload.scope && payload.scope.financeBasis || '',
+        gateStatus: payload.integrity && payload.integrity.gateStatus || '',
+        canvasWidth: files[0] && files[0].canvas ? files[0].canvas.width : 0,
+        canvasHeight: files[0] && files[0].canvas ? files[0].canvas.height : 0,
+        rowCount: payload.pagination && payload.pagination.rowCount || 0,
+        rowsPerPage: payload.pagination && payload.pagination.rowsPerPage || 0,
+        expectedPageCount: expectedPages,
+        renderedPageCount: files.length,
+        durationMs: Date.now() - startedAt,
+        errors: errors
+      };
+
+      console.table(result);
+      return result;
+    })
+    .catch(function(error) {
+      const result = {
+        success: false,
+        stage: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.STAGE,
+        version: AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.VERSION,
+        durationMs: Date.now() - startedAt,
+        errors: [error && error.message ? error.message : String(error)]
+      };
+
+      console.error(result);
+      return result;
+    });
+}
+
+function buildAgencyReceivableOwnerMobileRequestTHSV2_(overrides) {
+  let request = {};
+
+  if (typeof buildAgencyReceivableFilterPayloadTHSV2_ === 'function') {
+    request = buildAgencyReceivableFilterPayloadTHSV2_() || {};
+  }
+
+  Object.keys(overrides || {}).forEach(function(key) {
+    request[key] = overrides[key];
+  });
+
+  return {
+    period: request.period || 'all',
+    startDate: request.startDate || '',
+    endDate: request.endDate || '',
+    topLimit: Math.max(1, Math.min(Number(request.topLimit || 20), 20))
+  };
+}
+
+function validateAgencyReceivableOwnerMobilePayloadTHSV2_(payload) {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Owner Agency Mobile payload tidak tersedia.');
+  }
+
+  if (payload.success !== true) {
+    throw new Error('Owner Agency Mobile adapter mengembalikan success=false.');
+  }
+
+  if (!payload.scope || payload.scope.metric !== 'COLLECTION_RATE') {
+    throw new Error('Owner Agency Mobile metric wajib COLLECTION_RATE.');
+  }
+
+  if (payload.scope.template !== 'OWNER_AGENCY_MOBILE') {
+    throw new Error('Owner Agency Mobile template tidak sesuai.');
+  }
+
+  if (payload.scope.financeBasis !== 'APPROVED') {
+    throw new Error('Owner Agency Mobile finance basis wajib APPROVED.');
+  }
+
+  if (payload.integrity && payload.integrity.gateStatus === 'FAIL') {
+    throw new Error('Owner Agency Mobile diblokir oleh integrity gate.');
+  }
+
+  const canvas = payload.presentation && payload.presentation.canvas || {};
+
+  if (Number(canvas.width || 0) !== 1080 || Number(canvas.height || 0) !== 1920) {
+    throw new Error('Owner Agency Mobile canvas wajib 1080 × 1920.');
+  }
+
+  if (!payload.pagination || !Array.isArray(payload.pagination.pages)) {
+    throw new Error('Owner Agency Mobile pagination tidak lengkap.');
+  }
+
+  (payload.pagination.pages || []).forEach(function(page) {
+    if (Number(page.rowCount || 0) > 15) {
+      throw new Error('Owner Agency Mobile maksimal 15 agency per halaman.');
+    }
+  });
+}
+
+function drawAgencyReceivableOwnerMobilePageTHSV2_(payload, page, logoImage) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1920;
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) throw new Error('Canvas 2D context tidak tersedia.');
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  drawAgencyReceivableOwnerMobileBackgroundTHSV2_(ctx);
+  drawAgencyReceivableOwnerMobileHeaderTHSV2_(ctx, payload, page, logoImage);
+  drawAgencyReceivableOwnerMobileKpiTHSV2_(ctx, payload);
+  drawAgencyReceivableOwnerMobileRowsTHSV2_(ctx, payload, page);
+  drawAgencyReceivableOwnerMobileFooterTHSV2_(ctx, payload, page);
+
+  return canvas;
+}
+
+function drawAgencyReceivableOwnerMobileBackgroundTHSV2_(ctx) {
+  const gradient = ctx.createLinearGradient(0, 0, 1080, 1920);
+  gradient.addColorStop(0, '#021A14');
+  gradient.addColorStop(0.52, '#063C2C');
+  gradient.addColorStop(1, '#0A2A1F');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  const glow = ctx.createRadialGradient(820, 120, 20, 820, 120, 520);
+  glow.addColorStop(0, 'rgba(216,180,76,.18)');
+  glow.addColorStop(1, 'rgba(216,180,76,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 1080, 700);
+}
+
+function drawAgencyReceivableOwnerMobileHeaderTHSV2_(ctx, payload, page, logoImage) {
+  const metadata = payload.metadata || {};
+  const scope = payload.scope || {};
+  const integrity = payload.integrity || {};
+
+  ctx.fillStyle = '#F8E7A5';
+  ctx.font = '800 24px Arial, sans-serif';
+  ctx.fillText('AGENCY RECEIVABLE & COLLECTION REPORT', 52, 66);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 58px Georgia, serif';
+  drawAgencyReceivableCanvasFittedTextTHSV2_(
+    ctx,
+    'Klasemen Collection Rate Agency',
+    52,
+    136,
+    720,
+    58,
+    42,
+    'Georgia, serif'
+  );
+
+  ctx.fillStyle = '#F8E7A5';
+  ctx.font = '800 25px Arial, sans-serif';
+  ctx.fillText('KLASEMEN EFEKTIVITAS PENAGIHAN AGENCY', 52, 188);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 35px Georgia, serif';
+  ctx.fillText(metadata.projectName || 'THE HALIMUN SALAK', 52, 235);
+
+  const logoX = 822;
+  const logoY = 40;
+  const logoSize = 180;
+
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx, logoX, logoY, logoSize, logoSize, 24, '#FFFDF6'
+  );
+  ctx.strokeStyle = '#D8B44C';
+  ctx.lineWidth = 4;
+  drawAgencyReceivableCanvasRoundedStrokeTHSV2_(
+    ctx, logoX, logoY, logoSize, logoSize, 24
+  );
+
+  if (logoImage && logoImage.naturalWidth > 0) {
+    drawAgencyReceivableCanvasImageContainTHSV2_(
+      ctx, logoImage, logoX + 8, logoY + 8, logoSize - 16, logoSize - 16
+    );
+  } else {
+    drawAgencyReceivableCanvasBrandFallbackTHSV2_(
+      ctx, logoX + 8, logoY + 8, logoSize - 16, logoSize - 16
+    );
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,255,255,.72)';
+  ctx.font = '700 14px Arial, sans-serif';
+  ctx.fillText(
+    'Page ' + Number(page.page || 1) + ' of ' + Number(page.pageCount || 1),
+    logoX + logoSize / 2,
+    242
+  );
+  ctx.textAlign = 'left';
+
+  drawAgencyReceivableOwnerMobilePillTHSV2_(
+    ctx, 52, 270, 420, 56,
+    scope.periodLabel || 'Semua Data',
+    'rgba(255,255,255,.04)', '#D8B44C',
+    16, 11
+  );
+
+  drawAgencyReceivableOwnerMobilePillTHSV2_(
+    ctx, 488, 270, 260, 56,
+    'Finance ' + (scope.financeBasis || 'APPROVED'),
+    'rgba(255,255,255,.04)', 'rgba(255,255,255,.36)',
+    16, 12
+  );
+
+  drawAgencyReceivableOwnerMobilePillTHSV2_(
+    ctx, 764, 270, 220, 56,
+    'Gate ' + (integrity.gateStatus || 'PASS'),
+    'rgba(26,166,106,.12)', '#1AA66A',
+    16, 12
+  );
+}
+
+
+function drawAgencyReceivableOwnerMobilePillTHSV2_(
+  ctx,
+  x,
+  y,
+  width,
+  height,
+  text,
+  fill,
+  stroke,
+  startSize,
+  minSize
+) {
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx,
+    x,
+    y,
+    width,
+    height,
+    height / 2,
+    fill
+  );
+
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1.5;
+  drawAgencyReceivableCanvasRoundedStrokeTHSV2_(
+    ctx,
+    x,
+    y,
+    width,
+    height,
+    height / 2
+  );
+
+  const safeText = String(text || '');
+  const horizontalPadding = 28;
+  const maxTextWidth = Math.max(0, width - horizontalPadding * 2);
+  let fontSize = Number(startSize || 16);
+  const minimumSize = Number(minSize || 11);
+
+  while (fontSize > minimumSize) {
+    ctx.font = '800 ' + fontSize + 'px Arial, sans-serif';
+
+    if (ctx.measureText(safeText).width <= maxTextWidth) {
+      break;
+    }
+
+    fontSize -= 1;
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(
+    x + horizontalPadding,
+    y,
+    maxTextWidth,
+    height
+  );
+  ctx.clip();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 ' + fontSize + 'px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    safeText,
+    x + width / 2,
+    y + height / 2 + 1
+  );
+  ctx.restore();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawAgencyReceivableOwnerMobileKpiTHSV2_(ctx, payload) {
+  const summary = payload.summary || {};
+  const x = 52;
+  const y = 350;
+  const width = 976;
+  const height = 190;
+
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx, x, y, width, height, 28, 'rgba(255,255,255,.08)'
+  );
+  ctx.strokeStyle = '#D8B44C';
+  ctx.lineWidth = 2;
+  drawAgencyReceivableCanvasRoundedStrokeTHSV2_(
+    ctx, x, y, width, height, 28
+  );
+
+  ctx.strokeStyle = 'rgba(216,180,76,.38)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(135, y + 95, 50, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#D8B44C';
+  ctx.font = '800 42px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('✓', 135, y + 110);
+  ctx.textAlign = 'left';
+
+  ctx.fillStyle = 'rgba(255,255,255,.68)';
+  ctx.font = '800 21px Arial, sans-serif';
+  ctx.fillText('PIUTANG TERTAGIH', 220, y + 62);
+
+  ctx.fillStyle = '#FFFFFF';
+  drawAgencyReceivableCanvasFittedTextTHSV2_(
+    ctx,
+    formatAgencyReceivableCanvasMoneyTHSV2_(
+      summary.netCashCollection
+    ),
+    220,
+    y + 126,
+    730,
+    54,
+    38,
+    'Arial, sans-serif'
+  );
+
+  ctx.fillStyle = 'rgba(255,255,255,.58)';
+  ctx.font = '600 17px Arial, sans-serif';
+  ctx.fillText('Finance Approved setelah refund', 220, y + 160);
+}
+
+function drawAgencyReceivableOwnerMobileRowsTHSV2_(ctx, payload, page) {
+  const rows = Array.isArray(page.rows) ? page.rows : [];
+  const startY = 575;
+  const rowHeight = 72;
+  const gap = 10;
+  const x = 52;
+  const width = 976;
+
+  if (!rows.length) {
+    ctx.fillStyle = 'rgba(255,255,255,.72)';
+    ctx.font = '700 26px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Tidak ada agency pada periode ini.', 540, 920);
+    ctx.textAlign = 'left';
+    return;
+  }
+
+  rows.forEach(function(row, index) {
+    const y = startY + index * (rowHeight + gap);
+    drawAgencyReceivableOwnerMobileRowTHSV2_(
+      ctx, row, x, y, width, rowHeight
+    );
+  });
+}
+
+function drawAgencyReceivableOwnerMobileRowTHSV2_(ctx, row, x, y, width, height) {
+  const rank = Number(row.rank || 0);
+
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx, x, y, width, height, 18, 'rgba(255,255,255,.045)'
+  );
+  ctx.strokeStyle = rank <= 3
+    ? (rank === 1 ? '#D8B44C' : (rank === 2 ? '#A8B4BF' : '#B87333'))
+    : 'rgba(255,255,255,.14)';
+  ctx.lineWidth = rank <= 3 ? 2 : 1;
+  drawAgencyReceivableCanvasRoundedStrokeTHSV2_(
+    ctx, x, y, width, height, 18
+  );
+
+  drawAgencyReceivableCanvasRankTHSV2_(
+    ctx, rank, x + 42, y + height / 2, 25
+  );
+
+  ctx.fillStyle = '#FFFFFF';
+  drawAgencyReceivableCanvasFittedTextTHSV2_(
+    ctx,
+    row.agencyName || '—',
+    x + 82,
+    y + 31,
+    220,
+    22,
+    16,
+    'Arial, sans-serif'
+  );
+
+  ctx.fillStyle = 'rgba(255,255,255,.66)';
+  ctx.font = '700 14px Arial, sans-serif';
+  ctx.fillText(
+    Number(row.buyerCount || 0) + ' buyer · ' +
+    Number(row.unitCount || 0) + ' unit',
+    x + 82,
+    y + 55
+  );
+
+  ctx.fillStyle = 'rgba(255,255,255,.56)';
+  ctx.font = '700 12px Arial, sans-serif';
+  ctx.fillText('PIUTANG DIKELOLA', x + 330, y + 24);
+  ctx.fillText('PIUTANG TERTAGIH', x + 555, y + 24);
+
+  ctx.fillStyle = '#FFFFFF';
+  drawAgencyReceivableCanvasFittedTextTHSV2_(
+    ctx,
+    formatAgencyReceivableCanvasMoneyTHSV2_(
+      row.totalReceivableManaged
+    ),
+    x + 330,
+    y + 51,
+    200,
+    18,
+    13,
+    'Arial, sans-serif'
+  );
+
+  drawAgencyReceivableCanvasFittedTextTHSV2_(
+    ctx,
+    formatAgencyReceivableCanvasMoneyTHSV2_(
+      row.netCashCollection
+    ),
+    x + 555,
+    y + 51,
+    200,
+    18,
+    13,
+    'Arial, sans-serif'
+  );
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 24px Arial, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(
+    formatAgencyReceivableCanvasPercentTHSV2_(
+      row.collectionRate
+    ),
+    x + width - 24,
+    y + 31
+  );
+
+  drawAgencyReceivableCanvasRateBarTHSV2_(
+    ctx,
+    row.collectionRate,
+    x + width - 176,
+    y + 48,
+    152,
+    8
+  );
+  ctx.textAlign = 'left';
+}
+
+function drawAgencyReceivableOwnerMobileFooterTHSV2_(ctx, payload, page) {
+  const metadata = payload.metadata || {};
+  const scope = payload.scope || {};
+  const integrity = payload.integrity || {};
+  const quality = payload.notes && payload.notes.dataQuality || {};
+
+  const noteY = 1830;
+
+  ctx.strokeStyle = 'rgba(216,180,76,.58)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(52, noteY - 52);
+  ctx.lineTo(1028, noteY - 52);
+  ctx.stroke();
+
+  ctx.fillStyle = '#F8E7A5';
+  ctx.font = '700 15px Arial, sans-serif';
+  drawAgencyReceivableCanvasFittedCenteredTextTHSV2_(
+    ctx,
+    scope.scopeRule ||
+      'Collection dibandingkan dengan piutang yang dikelola selama periode terpilih.',
+    540,
+    noteY - 18,
+    940,
+    15,
+    11,
+    'Arial, sans-serif'
+  );
+
+  ctx.fillStyle = 'rgba(255,255,255,.68)';
+  ctx.font = '600 13px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(
+    'Data bersumber dari Sistem Admin THS · Dibuat ' +
+      formatAgencyReceivableCanvasTimestampTHSV2_(metadata.generatedAt),
+    540,
+    noteY + 22
+  );
+
+  ctx.fillStyle = 'rgba(248,231,165,.72)';
+  ctx.font = '600 12px Arial, sans-serif';
+  ctx.fillText(
+    (metadata.projectName || 'The Halimun Salak') +
+    ' · Coverage ' + Number(integrity.historicalCoveragePercent || 0) + '%' +
+    ' · Warning ' + Number(quality.warningCount || 0) +
+    ' · Page ' + Number(page.page || 1) + '/' + Number(page.pageCount || 1),
+    540,
+    noteY + 50
+  );
+  ctx.textAlign = 'left';
+}
+
+function convertAgencyReceivableOwnerMobileCanvasToFileTHSV2_(canvas, payload, page) {
+  const quality = Number(
+    payload.presentation &&
+    payload.presentation.canvas &&
+    payload.presentation.canvas.jpegQuality ||
+    AGENCY_RECEIVABLE_OWNER_MOBILE_RENDERER_V2.JPEG_QUALITY
+  );
+
+  return canvasToAgencyReceivableBlobTHSV2_(canvas, quality)
+    .then(function(blob) {
+      const fileName = buildAgencyReceivableOwnerMobileFileNameTHSV2_(
+        payload,
+        page
+      );
+
+      return {
+        page: Number(page.page || 1),
+        pageCount: Number(page.pageCount || 1),
+        rowCount: Number(page.rowCount || 0),
+        fileName: fileName,
+        mimeType: 'image/jpeg',
+        quality: quality,
+        width: canvas.width,
+        height: canvas.height,
+        canvas: canvas,
+        blob: blob,
+        dataUrl: canvas.toDataURL('image/jpeg', quality)
+      };
+    });
+}
+
+function buildAgencyReceivableOwnerMobileFileNameTHSV2_(payload, page) {
+  const metadata = payload.metadata || {};
+  const base = String(
+    metadata.fileNameBase || 'Owner_Agency_THS_Collection_Rate'
+  )
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
+
+  const pageNumber = String(Number(page.page || 1)).padStart(2, '0');
+  const pageCount = String(Number(page.pageCount || 1)).padStart(2, '0');
+
+  return base +
+    '_Mobile_Page_' + pageNumber +
+    '_of_' + pageCount + '.jpg';
+}
+
+window.fetchAgencyReceivableOwnerMobilePayloadTHSV2 =
+  fetchAgencyReceivableOwnerMobilePayloadTHSV2;
+window.renderAgencyReceivableOwnerMobilePagesTHSV2 =
+  renderAgencyReceivableOwnerMobilePagesTHSV2;
+window.buildAgencyReceivableOwnerMobileExportTHSV2 =
+  buildAgencyReceivableOwnerMobileExportTHSV2;
+window.previewAgencyReceivableOwnerMobileRendererTHSV2 =
+  previewAgencyReceivableOwnerMobileRendererTHSV2;
+window.testAgencyReceivableOwnerMobileRendererStaticTHSV2 =
+  testAgencyReceivableOwnerMobileRendererStaticTHSV2;
+window.testAgencyReceivableOwnerMobileRendererTHSV2 =
+  testAgencyReceivableOwnerMobileRendererTHSV2;
+</script>

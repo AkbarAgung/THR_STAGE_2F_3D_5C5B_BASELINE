@@ -1,0 +1,725 @@
+<script>
+/**
+ * =========================================================
+ * JS_Receivable_Export_FV.html
+ * STAGE 2E.1D.5B.2-FV — FINAL METRIC & MULTI-PAGE MATRIX
+ * =========================================================
+ * Isolated diagnostic module. It does not change the renderer,
+ * backend adapter, business formulas, layout, CSS, or database.
+ */
+
+const AGENCY_RECEIVABLE_CANVAS_FV_V2 = Object.freeze({
+  STAGE: '2E.1D.5B.2-FV',
+  VERSION: '2E.1D.5B.2-FV-matrix-v1',
+  WIDTH: 1600,
+  HEIGHT: 1110,
+  ROWS_PER_PAGE: 7,
+  FIXTURE_ROW_COUNT: 15,
+  METRICS: [
+    'RECEIVABLE_OUTSTANDING',
+    'COLLECTED_RECEIVABLE',
+    'COLLECTION_RATE'
+  ],
+  TEMPLATES: [
+    'MANAGERIAL_TOP',
+    'FULL_RANKING'
+  ]
+});
+
+/**
+ * Main final matrix test: 3 metrics × 2 templates + multi-page.
+ * DevTools: testAgencyReceivableCanvasFinalMatrixTHSV2()
+ */
+function testAgencyReceivableCanvasFinalMatrixTHSV2() {
+  const startedAt = Date.now();
+  const scenarios = buildAgencyReceivableCanvasFVScenariosTHSV2_();
+  const results = [];
+
+  return runAgencyReceivableCanvasFVSequentialTHSV2_(
+    scenarios,
+    function(scenario) {
+      return testAgencyReceivableCanvasRendererTHSV2({
+        metric: scenario.metric,
+        template: scenario.template,
+        period: scenario.period,
+        topLimit: scenario.topLimit,
+        search: '',
+        applySearch: false,
+        includeZeroRows: scenario.template === 'FULL_RANKING',
+        includeUnitRows: false
+      }).then(function(rendererResult) {
+        const checked = validateAgencyReceivableCanvasFVScenarioTHSV2_(
+          scenario,
+          rendererResult
+        );
+        results.push(checked);
+        return checked;
+      });
+    }
+  )
+    .then(function() {
+      return testAgencyReceivableCanvasMultiPageFVTHSV2();
+    })
+    .then(function(multiPage) {
+      const failedScenario = results.filter(function(row) {
+        return row.success !== true;
+      }).length;
+
+      const realRosterMultiPage = !!(
+        multiPage &&
+        multiPage.success === true &&
+        multiPage.mode === 'REAL_ROSTER' &&
+        Number(multiPage.renderedPageCount || 0) > 1
+      );
+
+      const status = failedScenario > 0 || !multiPage || multiPage.success !== true
+        ? 'FAIL'
+        : (realRosterMultiPage ? 'PASS' : 'PASS_WITH_NOTE');
+
+      const summary = {
+        success: status !== 'FAIL',
+        stage: AGENCY_RECEIVABLE_CANVAS_FV_V2.STAGE,
+        version: AGENCY_RECEIVABLE_CANVAS_FV_V2.VERSION,
+        status: status,
+        totalScenario: results.length,
+        passedScenario: results.filter(function(row) {
+          return row.success === true;
+        }).length,
+        failedScenario: failedScenario,
+        managerialMetricPassed: results.filter(function(row) {
+          return row.template === 'MANAGERIAL_TOP' && row.success === true;
+        }).length,
+        fullRankingMetricPassed: results.filter(function(row) {
+          return row.template === 'FULL_RANKING' && row.success === true;
+        }).length,
+        multiPageMode: multiPage ? multiPage.mode : 'UNKNOWN',
+        actualRosterRowCount: multiPage
+          ? Number(multiPage.actualRosterRowCount || 0)
+          : 0,
+        expectedPageCount: multiPage
+          ? Number(multiPage.expectedPageCount || 0)
+          : 0,
+        renderedPageCount: multiPage
+          ? Number(multiPage.renderedPageCount || 0)
+          : 0,
+        realRosterMultiPage: realRosterMultiPage,
+        lockRecommendation: status === 'PASS'
+          ? 'LOCK'
+          : (status === 'PASS_WITH_NOTE' ? 'LOCK_WITH_NOTE' : 'DO_NOT_LOCK'),
+        lockNote: status === 'PASS_WITH_NOTE'
+          ? 'Multi-page renderer lulus melalui fixture terisolasi. Uji ulang dengan roster nyata lebih dari 7 agency.'
+          : '',
+        durationMs: Date.now() - startedAt,
+        errors: results.reduce(function(all, row) {
+          return all.concat(row.errors || []);
+        }, []).concat(
+          multiPage && Array.isArray(multiPage.errors)
+            ? multiPage.errors
+            : []
+        )
+      };
+
+      console.group('Stage ' + AGENCY_RECEIVABLE_CANVAS_FV_V2.STAGE);
+      console.table(results);
+      console.table(multiPage || {});
+      console.table(summary);
+      console.groupEnd();
+
+      return {
+        success: summary.success,
+        stage: summary.stage,
+        version: summary.version,
+        status: summary.status,
+        summary: summary,
+        scenarios: results,
+        multiPage: multiPage
+      };
+    })
+    .catch(function(error) {
+      const result = {
+        success: false,
+        stage: AGENCY_RECEIVABLE_CANVAS_FV_V2.STAGE,
+        version: AGENCY_RECEIVABLE_CANVAS_FV_V2.VERSION,
+        status: 'FAIL',
+        durationMs: Date.now() - startedAt,
+        errors: [error && error.message ? error.message : String(error)]
+      };
+      console.error(result);
+      return result;
+    });
+}
+
+/**
+ * Opens one tab containing all 6 official visual combinations.
+ * DevTools: previewAgencyReceivableCanvasFinalMatrixTHSV2()
+ */
+function previewAgencyReceivableCanvasFinalMatrixTHSV2() {
+  const previewWindow = openAgencyReceivableCanvasFVPreviewWindowTHSV2_(
+    'Receivable Final Visual Matrix'
+  );
+
+  if (!previewWindow) {
+    return Promise.reject(
+      new Error('Popup preview diblokir browser. Izinkan popup lalu jalankan ulang.')
+    );
+  }
+
+  const scenarios = buildAgencyReceivableCanvasFVScenariosTHSV2_();
+  const outputs = [];
+
+  return runAgencyReceivableCanvasFVSequentialTHSV2_(
+    scenarios,
+    function(scenario) {
+      updateAgencyReceivableCanvasFVPreviewStatusTHSV2_(
+        previewWindow,
+        'Merender ' + scenario.metric + ' · ' + scenario.template + '...'
+      );
+
+      return buildAgencyReceivableCanvasExportTHSV2({
+        metric: scenario.metric,
+        template: scenario.template,
+        period: scenario.period,
+        topLimit: scenario.topLimit,
+        search: '',
+        applySearch: false,
+        includeZeroRows: scenario.template === 'FULL_RANKING',
+        includeUnitRows: false
+      }).then(function(renderResult) {
+        outputs.push({ scenario: scenario, renderResult: renderResult });
+        appendAgencyReceivableCanvasFVPreviewScenarioTHSV2_(
+          previewWindow,
+          scenario,
+          renderResult
+        );
+        return renderResult;
+      });
+    }
+  )
+    .then(function() {
+      updateAgencyReceivableCanvasFVPreviewStatusTHSV2_(
+        previewWindow,
+        'Selesai · 6 kombinasi metric dan template berhasil diproses.'
+      );
+      return {
+        success: true,
+        stage: AGENCY_RECEIVABLE_CANVAS_FV_V2.STAGE,
+        version: AGENCY_RECEIVABLE_CANVAS_FV_V2.VERSION,
+        scenarioCount: outputs.length,
+        outputs: outputs
+      };
+    })
+    .catch(function(error) {
+      updateAgencyReceivableCanvasFVPreviewStatusTHSV2_(
+        previewWindow,
+        'Preview gagal: ' + (error && error.message ? error.message : String(error)),
+        true
+      );
+      throw error;
+    });
+}
+
+/**
+ * Multi-page test. Uses the real roster when pageCount > 1.
+ * Otherwise it creates an isolated 15-row visual fixture in browser memory.
+ * DevTools: testAgencyReceivableCanvasMultiPageFVTHSV2()
+ */
+function testAgencyReceivableCanvasMultiPageFVTHSV2() {
+  const startedAt = Date.now();
+
+  return fetchAgencyReceivableCanvasPayloadTHSV2({
+    metric: 'RECEIVABLE_OUTSTANDING',
+    template: 'FULL_RANKING',
+    period: 'all',
+    topLimit: 20,
+    search: '',
+    applySearch: false,
+    includeZeroRows: true,
+    includeUnitRows: false
+  })
+    .then(function(payload) {
+      const actualRowCount = Number(
+        payload.pagination && payload.pagination.rowCount || 0
+      );
+      const actualPageCount = Number(
+        payload.pagination && payload.pagination.pageCount || 0
+      );
+
+      const mode = actualPageCount > 1
+        ? 'REAL_ROSTER'
+        : 'ISOLATED_FIXTURE';
+
+      const renderPayload = mode === 'REAL_ROSTER'
+        ? payload
+        : buildAgencyReceivableCanvasMultiPageFixtureTHSV2_(
+            payload,
+            AGENCY_RECEIVABLE_CANVAS_FV_V2.FIXTURE_ROW_COUNT
+          );
+
+      return renderAgencyReceivableCanvasPagesTHSV2(renderPayload)
+        .then(function(renderResult) {
+          return evaluateAgencyReceivableCanvasMultiPageFVTHSV2_(
+            renderPayload,
+            renderResult,
+            mode,
+            actualRowCount,
+            startedAt
+          );
+        });
+    })
+    .then(function(result) {
+      console.table(result);
+      if (result.errors.length) {
+        console.error('Multi-page FV errors:', result.errors);
+      }
+      return result;
+    })
+    .catch(function(error) {
+      const result = {
+        success: false,
+        stage: AGENCY_RECEIVABLE_CANVAS_FV_V2.STAGE,
+        version: AGENCY_RECEIVABLE_CANVAS_FV_V2.VERSION,
+        mode: 'FAILED',
+        durationMs: Date.now() - startedAt,
+        errors: [error && error.message ? error.message : String(error)]
+      };
+      console.error(result);
+      return result;
+    });
+}
+
+/**
+ * Opens a multi-page visual preview.
+ * DevTools: previewAgencyReceivableCanvasMultiPageFVTHSV2()
+ */
+function previewAgencyReceivableCanvasMultiPageFVTHSV2() {
+  const previewWindow = openAgencyReceivableCanvasFVPreviewWindowTHSV2_(
+    'Receivable Multi-page Visual Test'
+  );
+
+  if (!previewWindow) {
+    return Promise.reject(
+      new Error('Popup preview diblokir browser. Izinkan popup lalu jalankan ulang.')
+    );
+  }
+
+  return fetchAgencyReceivableCanvasPayloadTHSV2({
+    metric: 'RECEIVABLE_OUTSTANDING',
+    template: 'FULL_RANKING',
+    period: 'all',
+    topLimit: 20,
+    search: '',
+    applySearch: false,
+    includeZeroRows: true,
+    includeUnitRows: false
+  })
+    .then(function(payload) {
+      const actualRowCount = Number(
+        payload.pagination && payload.pagination.rowCount || 0
+      );
+      const actualPageCount = Number(
+        payload.pagination && payload.pagination.pageCount || 0
+      );
+      const mode = actualPageCount > 1
+        ? 'REAL_ROSTER'
+        : 'ISOLATED_FIXTURE';
+      const renderPayload = mode === 'REAL_ROSTER'
+        ? payload
+        : buildAgencyReceivableCanvasMultiPageFixtureTHSV2_(
+            payload,
+            AGENCY_RECEIVABLE_CANVAS_FV_V2.FIXTURE_ROW_COUNT
+          );
+
+      updateAgencyReceivableCanvasFVPreviewStatusTHSV2_(
+        previewWindow,
+        mode === 'REAL_ROSTER'
+          ? 'Merender multi-page dari roster nyata...'
+          : 'Roster nyata ' + actualRowCount + ' agency. Merender fixture multi-page terisolasi...'
+      );
+
+      return renderAgencyReceivableCanvasPagesTHSV2(renderPayload)
+        .then(function(renderResult) {
+          appendAgencyReceivableCanvasFVPreviewScenarioTHSV2_(
+            previewWindow,
+            {
+              metric: 'RECEIVABLE_OUTSTANDING',
+              template: 'FULL_RANKING',
+              period: 'all',
+              note: mode === 'REAL_ROSTER'
+                ? 'Data roster nyata.'
+                : 'Fixture visual terisolasi; backend dan database tidak berubah.'
+            },
+            renderResult
+          );
+
+          updateAgencyReceivableCanvasFVPreviewStatusTHSV2_(
+            previewWindow,
+            'Selesai · ' + renderResult.files.length + ' halaman · mode ' + mode
+          );
+
+          return {
+            success: true,
+            stage: AGENCY_RECEIVABLE_CANVAS_FV_V2.STAGE,
+            version: AGENCY_RECEIVABLE_CANVAS_FV_V2.VERSION,
+            mode: mode,
+            actualRosterRowCount: actualRowCount,
+            renderedPageCount: renderResult.files.length
+          };
+        });
+    })
+    .catch(function(error) {
+      updateAgencyReceivableCanvasFVPreviewStatusTHSV2_(
+        previewWindow,
+        'Preview multi-page gagal: ' +
+          (error && error.message ? error.message : String(error)),
+        true
+      );
+      throw error;
+    });
+}
+
+/** Static dependency test. */
+function testAgencyReceivableCanvasFinalMatrixStaticTHSV2() {
+  const requiredFunctions = [
+    'testAgencyReceivableCanvasRendererTHSV2',
+    'buildAgencyReceivableCanvasExportTHSV2',
+    'fetchAgencyReceivableCanvasPayloadTHSV2',
+    'renderAgencyReceivableCanvasPagesTHSV2',
+    'testAgencyReceivableCanvasFinalMatrixTHSV2',
+    'previewAgencyReceivableCanvasFinalMatrixTHSV2',
+    'testAgencyReceivableCanvasMultiPageFVTHSV2',
+    'previewAgencyReceivableCanvasMultiPageFVTHSV2'
+  ];
+
+  const missingFunctions = requiredFunctions.filter(function(name) {
+    return typeof window[name] !== 'function';
+  });
+
+  const result = {
+    success: missingFunctions.length === 0,
+    stage: AGENCY_RECEIVABLE_CANVAS_FV_V2.STAGE,
+    version: AGENCY_RECEIVABLE_CANVAS_FV_V2.VERSION,
+    rendererVersion: typeof AGENCY_RECEIVABLE_CANVAS_RENDERER_V2 !== 'undefined'
+      ? AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.VERSION
+      : '',
+    missingFunctions: missingFunctions,
+    metricCount: AGENCY_RECEIVABLE_CANVAS_FV_V2.METRICS.length,
+    templateCount: AGENCY_RECEIVABLE_CANVAS_FV_V2.TEMPLATES.length,
+    scenarioCount:
+      AGENCY_RECEIVABLE_CANVAS_FV_V2.METRICS.length *
+      AGENCY_RECEIVABLE_CANVAS_FV_V2.TEMPLATES.length,
+    width: AGENCY_RECEIVABLE_CANVAS_FV_V2.WIDTH,
+    height: AGENCY_RECEIVABLE_CANVAS_FV_V2.HEIGHT,
+    rowsPerPage: AGENCY_RECEIVABLE_CANVAS_FV_V2.ROWS_PER_PAGE
+  };
+
+  console.table(result);
+  return result;
+}
+
+function buildAgencyReceivableCanvasFVScenariosTHSV2_() {
+  const rows = [];
+  AGENCY_RECEIVABLE_CANVAS_FV_V2.TEMPLATES.forEach(function(template) {
+    AGENCY_RECEIVABLE_CANVAS_FV_V2.METRICS.forEach(function(metric) {
+      rows.push({
+        id: metric + '__' + template,
+        metric: metric,
+        template: template,
+        period: template === 'FULL_RANKING' ? 'all' : 'last7',
+        topLimit: template === 'FULL_RANKING' ? 20 : 10
+      });
+    });
+  });
+  return rows;
+}
+
+function runAgencyReceivableCanvasFVSequentialTHSV2_(items, worker) {
+  let chain = Promise.resolve();
+  const outputs = [];
+  (items || []).forEach(function(item) {
+    chain = chain
+      .then(function() { return worker(item); })
+      .then(function(output) {
+        outputs.push(output);
+        return output;
+      });
+  });
+  return chain.then(function() { return outputs; });
+}
+
+function validateAgencyReceivableCanvasFVScenarioTHSV2_(scenario, result) {
+  const row = result || {};
+  const errors = [];
+
+  if (row.success !== true) errors.push(scenario.id + ': success bukan true.');
+  if (row.metric !== scenario.metric) errors.push(scenario.id + ': metric tidak sesuai.');
+  if (row.template !== scenario.template) errors.push(scenario.id + ': template tidak sesuai.');
+  if (row.financeBasis !== 'APPROVED') errors.push(scenario.id + ': finance basis bukan APPROVED.');
+  if (!row.gateStatus || row.gateStatus === 'FAIL') errors.push(scenario.id + ': gate status tidak aman.');
+  if (Number(row.canvasWidth || 0) !== AGENCY_RECEIVABLE_CANVAS_FV_V2.WIDTH) {
+    errors.push(scenario.id + ': lebar Canvas tidak sesuai.');
+  }
+  if (Number(row.canvasHeight || 0) !== AGENCY_RECEIVABLE_CANVAS_FV_V2.HEIGHT) {
+    errors.push(scenario.id + ': tinggi Canvas tidak sesuai.');
+  }
+  if (Number(row.expectedPageCount || 0) !== Number(row.renderedPageCount || 0)) {
+    errors.push(scenario.id + ': expectedPageCount berbeda dari renderedPageCount.');
+  }
+  if (row.publicTop10Absent !== true) errors.push(scenario.id + ': PUBLIC_TOP_10 terdeteksi.');
+  if (Array.isArray(row.errors) && row.errors.length) {
+    row.errors.forEach(function(message) {
+      errors.push(scenario.id + ': ' + message);
+    });
+  }
+
+  return {
+    success: errors.length === 0,
+    scenario: scenario.id,
+    metric: scenario.metric,
+    template: scenario.template,
+    period: scenario.period,
+    rowCount: Number(row.rowCount || 0),
+    expectedPageCount: Number(row.expectedPageCount || 0),
+    renderedPageCount: Number(row.renderedPageCount || 0),
+    financeBasis: row.financeBasis || '',
+    gateStatus: row.gateStatus || '',
+    logoLoaded: row.logoLoaded === true,
+    durationMs: Number(row.durationMs || 0),
+    errors: errors
+  };
+}
+
+function buildAgencyReceivableCanvasMultiPageFixtureTHSV2_(sourcePayload, targetCount) {
+  const payload = JSON.parse(JSON.stringify(sourcePayload || {}));
+  const sourceRows = Array.isArray(payload.rows) ? payload.rows : [];
+
+  if (!sourceRows.length) {
+    throw new Error('Fixture multi-page tidak dapat dibuat karena payload tidak memiliki row agency.');
+  }
+
+  const target = Math.max(
+    AGENCY_RECEIVABLE_CANVAS_FV_V2.ROWS_PER_PAGE + 1,
+    Number(targetCount || 0)
+  );
+  const rows = [];
+
+  for (let index = 0; index < target; index += 1) {
+    const source = sourceRows[index % sourceRows.length] || {};
+    const clone = JSON.parse(JSON.stringify(source));
+    const number = String(index + 1).padStart(2, '0');
+    clone.rank = index + 1;
+    clone.agencyId = 'FV-TEST-' + number;
+    clone.agencyKey = 'FV_TEST_' + number;
+    clone.agencyName = String(
+      source.agencyName || source.agencyKey || 'AGENCY'
+    ) + ' · FV' + number;
+    rows.push(clone);
+  }
+
+  payload.scope = payload.scope || {};
+  payload.scope.template = 'FULL_RANKING';
+  payload.scope.templateLabel = 'Full Ranking — FV Test';
+  payload.metadata = payload.metadata || {};
+  payload.metadata.reportTitle = String(
+    payload.metadata.reportTitle || 'Klasemen Piutang Agency'
+  ) + ' — TEST MULTI-PAGE';
+  payload.metadata.fileNameBase = String(
+    payload.metadata.fileNameBase || 'Receivable_Canvas'
+  ) + '_FV_MULTI_PAGE_TEST';
+  payload.rows = rows;
+  payload.pagination = buildAgencyReceivableCanvasFVPaginationTHSV2_(rows);
+  payload.notes = payload.notes || {};
+  payload.notes.finalVisualTest = {
+    testOnly: true,
+    mode: 'ISOLATED_FIXTURE',
+    sourceRosterRowCount: sourceRows.length,
+    fixtureRowCount: rows.length,
+    databaseWritten: false,
+    businessCalculationChanged: false
+  };
+  return payload;
+}
+
+function buildAgencyReceivableCanvasFVPaginationTHSV2_(rows) {
+  const items = Array.isArray(rows) ? rows : [];
+  const pageSize = AGENCY_RECEIVABLE_CANVAS_FV_V2.ROWS_PER_PAGE;
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+  const pages = [];
+
+  for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
+    const startIndex = pageIndex * pageSize;
+    const pageRows = items.slice(startIndex, startIndex + pageSize);
+    pages.push({
+      page: pageIndex + 1,
+      pageCount: pageCount,
+      startRank: pageRows.length ? Number(pageRows[0].rank || 0) : 0,
+      endRank: pageRows.length
+        ? Number(pageRows[pageRows.length - 1].rank || 0)
+        : 0,
+      rowCount: pageRows.length,
+      rows: pageRows
+    });
+  }
+
+  return {
+    rowCount: items.length,
+    rowsPerPage: pageSize,
+    pageCount: pageCount,
+    pages: pages
+  };
+}
+
+function evaluateAgencyReceivableCanvasMultiPageFVTHSV2_(
+  payload,
+  renderResult,
+  mode,
+  actualRosterRowCount,
+  startedAt
+) {
+  const files = renderResult && Array.isArray(renderResult.files)
+    ? renderResult.files
+    : [];
+  const pagination = payload.pagination || {};
+  const expectedPageCount = Number(pagination.pageCount || 0);
+  const pages = Array.isArray(pagination.pages) ? pagination.pages : [];
+  const errors = [];
+
+  if (expectedPageCount <= 1) errors.push('Multi-page test belum menghasilkan lebih dari satu halaman.');
+  if (files.length !== expectedPageCount) errors.push('Jumlah file renderer berbeda dari pageCount payload.');
+
+  pages.forEach(function(page, index) {
+    if (Number(page.rowCount || 0) > AGENCY_RECEIVABLE_CANVAS_FV_V2.ROWS_PER_PAGE) {
+      errors.push('Halaman ' + (index + 1) + ' memiliki lebih dari 7 row.');
+    }
+    if (Number(page.page || 0) !== index + 1) {
+      errors.push('Nomor halaman payload tidak berurutan.');
+    }
+    if (Number(page.pageCount || 0) !== expectedPageCount) {
+      errors.push('pageCount halaman ' + (index + 1) + ' tidak konsisten.');
+    }
+  });
+
+  files.forEach(function(file, index) {
+    if (!file.canvas) {
+      errors.push('Canvas halaman ' + (index + 1) + ' tidak tersedia.');
+      return;
+    }
+    if (
+      file.canvas.width !== AGENCY_RECEIVABLE_CANVAS_FV_V2.WIDTH ||
+      file.canvas.height !== AGENCY_RECEIVABLE_CANVAS_FV_V2.HEIGHT
+    ) {
+      errors.push('Dimensi Canvas halaman ' + (index + 1) + ' tidak sesuai.');
+    }
+    if (!file.blob || Number(file.blob.size || 0) <= 0) {
+      errors.push('Blob halaman ' + (index + 1) + ' kosong.');
+    }
+
+    const expectedFilePage =
+      'Page_' + String(index + 1).padStart(2, '0') +
+      '_of_' + String(expectedPageCount).padStart(2, '0');
+    if (String(file.fileName || '').indexOf(expectedFilePage) < 0) {
+      errors.push(
+        'Nama file halaman ' + (index + 1) +
+        ' belum memuat ' + expectedFilePage + '.'
+      );
+    }
+  });
+
+  return {
+    success: errors.length === 0,
+    stage: AGENCY_RECEIVABLE_CANVAS_FV_V2.STAGE,
+    version: AGENCY_RECEIVABLE_CANVAS_FV_V2.VERSION,
+    mode: mode,
+    actualRosterRowCount: Number(actualRosterRowCount || 0),
+    testedRowCount: Number(pagination.rowCount || 0),
+    rowsPerPage: Number(pagination.rowsPerPage || 0),
+    expectedPageCount: expectedPageCount,
+    renderedPageCount: files.length,
+    realRosterMultiPage: mode === 'REAL_ROSTER',
+    fixtureUsed: mode === 'ISOLATED_FIXTURE',
+    financeBasis: payload.scope && payload.scope.financeBasis || '',
+    template: payload.scope && payload.scope.template || '',
+    durationMs: Date.now() - startedAt,
+    errors: errors
+  };
+}
+
+function openAgencyReceivableCanvasFVPreviewWindowTHSV2_(title) {
+  const previewWindow = window.open('', '_blank');
+  if (!previewWindow) return null;
+
+  previewWindow.document.write(
+    '<!doctype html><html><head><title>' +
+    escapeAgencyReceivableCanvasFVHtmlTHSV2_(title || 'Receivable Canvas FV') +
+    '</title><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>' +
+    'body{margin:0;background:#071610;color:#fff;font-family:Arial,sans-serif}' +
+    '.shell{padding:24px;display:grid;gap:26px}' +
+    '.head{position:sticky;top:0;z-index:5;background:rgba(7,22,16,.94);backdrop-filter:blur(12px);padding:18px 20px;border:1px solid rgba(255,255,255,.12);border-radius:18px}' +
+    '.head h1{margin:0 0 8px;font-size:24px}.status{margin:0;color:#c8d6cf}' +
+    '#fvPreviewRoot{display:grid;gap:26px}.scenario{background:#10261d;border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:16px;display:grid;gap:14px}' +
+    '.scenario h2{margin:0;font-size:18px}.scenario p{margin:0;color:#b9c9c1;font-size:13px}' +
+    '.image-card{background:#0b1e17;padding:12px;border-radius:16px}.image-card small{display:block;margin:0 0 8px;color:#b6c5be}' +
+    'img{display:block;width:100%;height:auto;border-radius:12px}.error{color:#ffb4ab}' +
+    '</style></head><body><main class="shell"><header class="head"><h1>' +
+    escapeAgencyReceivableCanvasFVHtmlTHSV2_(title || 'Receivable Canvas FV') +
+    '</h1><p class="status" id="fvPreviewStatus">Menyiapkan visual matrix...</p></header>' +
+    '<section id="fvPreviewRoot"></section></main></body></html>'
+  );
+  previewWindow.document.close();
+  return previewWindow;
+}
+
+function updateAgencyReceivableCanvasFVPreviewStatusTHSV2_(previewWindow, text, isError) {
+  if (!previewWindow || previewWindow.closed) return;
+  const status = previewWindow.document.getElementById('fvPreviewStatus');
+  if (!status) return;
+  status.textContent = String(text || '');
+  status.className = isError ? 'status error' : 'status';
+}
+
+function appendAgencyReceivableCanvasFVPreviewScenarioTHSV2_(
+  previewWindow,
+  scenario,
+  renderResult
+) {
+  if (!previewWindow || previewWindow.closed) return;
+  const root = previewWindow.document.getElementById('fvPreviewRoot');
+  if (!root) return;
+
+  const section = previewWindow.document.createElement('section');
+  section.className = 'scenario';
+  const title = previewWindow.document.createElement('h2');
+  title.textContent = String(scenario.metric || '') + ' · ' + String(scenario.template || '');
+  const note = previewWindow.document.createElement('p');
+  note.textContent =
+    (scenario.note ? scenario.note + ' · ' : '') +
+    'Periode ' + String(scenario.period || '') + ' · ' +
+    String(renderResult.files ? renderResult.files.length : 0) + ' halaman';
+  section.appendChild(title);
+  section.appendChild(note);
+
+  (renderResult.files || []).forEach(function(file, index) {
+    const card = previewWindow.document.createElement('div');
+    card.className = 'image-card';
+    const meta = previewWindow.document.createElement('small');
+    meta.textContent = 'Halaman ' + (index + 1) + ' · ' + String(file.fileName || '');
+    const image = previewWindow.document.createElement('img');
+    image.src = file.dataUrl;
+    image.alt = String(file.fileName || '');
+    card.appendChild(meta);
+    card.appendChild(image);
+    section.appendChild(card);
+  });
+
+  root.appendChild(section);
+}
+
+function escapeAgencyReceivableCanvasFVHtmlTHSV2_(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+</script>

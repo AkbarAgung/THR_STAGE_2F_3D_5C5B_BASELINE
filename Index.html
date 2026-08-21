@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <?!= include('CSS_Main'); ?>
+  <?!= include('CSS_Second'); ?>
+  <?!= include('CSS_Receivable'); ?>
+  <?!= include('CSS_Stage2F_Dashboard_Inventory'); ?>
+  <?!= include('CSS_Stage2F_Dashboard_Inventory_R1'); ?>
+</head>
+<body>
+  <?!= include('Layout'); ?>
+
+  <?!= include('JS_Utils'); ?>
+  <?!= include('JS_API'); ?>
+  <?!= include('JS_HargaDeal'); ?>
+
+  <?!= include('JS_Finance'); ?>
+  <?!= include('JS_Detail'); ?>
+  <?!= include('JS_Report'); ?>
+
+  <?!= include('JS_Receivable'); ?>
+  <?!= include('JS_Receivable_Export'); ?>
+  <?!= include('JS_Receivable_Export_FV'); ?>
+  <?!= include('JS_Receivable_Owner_Mobile_Renderer'); ?>
+  <?!= include('JS_Receivable_Export_UX'); ?>
+  <?!= include('JS_Receivable_Owner_Export_UX'); ?>
+  <?!= include('JS_Legacy'); ?>
+  
+  <!-- STAGE 2F.3D.1 Place this AFTER JS_Legacy so the consumer override is intentionally the last renderer.-->
+  <?!= include('JS_Stage2F_Master_Kavling'); ?>
+  <?!= include('JS_Stage2F_Detail_Kavling'); ?>
+  <?!= include('JS_Stage2F_Detail_Transaction_Buyer'); ?>
+  <?!= include('JS_Stage2F_Detail_Transaction_Buyer_R1'); ?>
+  <?!= include('JS_Stage2F_Detail_Transaction_Buyer_R2'); ?>
+  <?!= include('JS_Stage2F_Dashboard_Inventory'); ?>
+  <?!= include('JS_Stage2F_Dashboard_Inventory_R1'); ?>
+
+  <!-- STAGE 2F.3D.4C — READ ONLY FINAL AUDIT -->
+  <?!= include('JS_Stage2F_Dashboard_Final_Audit'); ?>
+
+</body>
+</html>

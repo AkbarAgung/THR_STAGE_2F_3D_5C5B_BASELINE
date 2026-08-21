@@ -1,0 +1,1793 @@
+<script>
+let hargaDealUpgradeContext = null;
+
+function formatHargaDealRpTHS(value) {
+  return 'Rp ' + formatNumber(value || 0);
+}
+
+function renderHargaDealStatusBadgeTHS(status) {
+  const value = String(status || 'Belum Final');
+
+  if (value === 'Locked') {
+    return '<span class="badge badge-lunas">Locked</span>';
+  }
+
+  if (value === 'Final SPK' || value === 'Revisi Deal') {
+    return '<span class="badge badge-dp">' + escapeHtml(value) + '</span>';
+  }
+
+  return '<span class="badge badge-hold">Belum Final</span>';
+}
+
+function renderHargaDealSimulationBadgeTHS(status) {
+  const value = String(status || '');
+
+  if (value === 'AMAN') {
+    return '<span class="badge badge-available">AMAN</span>';
+  }
+
+  if (value === 'FEE_MENIPIS') {
+    return '<span class="badge badge-bf">FEE MENIPIS</span>';
+  }
+
+  if (value === 'TIDAK_AMAN') {
+    return '<span class="badge badge-closed">TIDAK AMAN</span>';
+  }
+
+  return '<span class="badge badge-hold">BELUM FINAL</span>';
+}
+
+function updateInputHargaDealPreviewTHS() {
+  const idKavling = getValue('trxIdKavling');
+  const box = document.getElementById('trxHargaDealPreviewTHS');
+
+  if (!box) return;
+
+  if (!idKavling) {
+    box.innerHTML = '<div class="muted">Pilih kavling untuk melihat simulasi harga deal.</div>';
+    return;
+  }
+
+  box.innerHTML = '<div class="loading">Memuat simulasi harga deal...</div>';
+
+  API.getHargaDealContextByKavlingTHS(idKavling)
+    .then(function(ctx) {
+      box.innerHTML = `
+        <div class="detail-card" style="background:#f8fafc;">
+          <div class="detail-card-top">
+            <div>
+              <div class="detail-title">Simulasi Harga Deal & Fee Agency</div>
+              <div class="detail-sub">
+                ${escapeHtml(ctx.blokNoKavling || '-')} · ${escapeHtml(ctx.type || '-')} · ${formatNumber(ctx.luas || 0)} m²
+              </div>
+            </div>
+            ${renderHargaDealStatusBadgeTHS(ctx.statusHargaDeal)}
+          </div>
+
+          <div class="detail-grid">
+            <div class="detail-item">
+              <div class="detail-label">Pricelist / Omset Kotor</div>
+              <div class="detail-value">${formatHargaDealRpTHS(ctx.hargaPricelist)}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Minimal Nuansa 80%</div>
+              <div class="detail-value">${formatHargaDealRpTHS(ctx.minimalMasukNuansa)}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Fee Maks Agency 20%</div>
+              <div class="detail-value">${formatHargaDealRpTHS(ctx.feeAgencyMaks)}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Status Harga</div>
+              <div class="detail-value">Belum Final saat BF</div>
+            </div>
+          </div>
+
+          <div class="muted" style="margin-top:10px;">
+            Catatan: saat Booking Fee, harga deal boleh belum final. Harga deal wajib difinalkan ketika naik DP / SPK.
+          </div>
+        </div>
+      `;
+    })
+    .catch(function(error) {
+      box.innerHTML = '<div class="empty">Gagal memuat simulasi harga deal: ' + escapeHtml(error.message) + '</div>';
+    });
+}
+
+function loadHargaDealUpgradeContextTHS(idTransaksi) {
+  const box = document.getElementById('upgradeHargaDealPanelTHS');
+
+  hargaDealUpgradeContext = null;
+
+  if (!box) return;
+
+  if (!idTransaksi) {
+    box.innerHTML = '';
+    return;
+  }
+
+  box.innerHTML = '<div class="loading">Memuat status harga deal...</div>';
+
+  API.getHargaDealContextByTransactionTHS(idTransaksi)
+    .then(function(ctx) {
+      hargaDealUpgradeContext = ctx;
+      renderHargaDealUpgradePanelTHS();
+      calculateUpgradeSisa();
+    })
+    .catch(function(error) {
+      box.innerHTML = '<div class="empty">Gagal memuat harga deal: ' + escapeHtml(error.message) + '</div>';
+    });
+}
+
+function renderHargaDealUpgradePanelTHS() {
+  const box = document.getElementById('upgradeHargaDealPanelTHS');
+  if (!box) return;
+
+  const ctx = hargaDealUpgradeContext;
+
+  if (!ctx) {
+    box.innerHTML = '';
+    return;
+  }
+
+  const isFinal = ['Final SPK', 'Revisi Deal', 'Locked'].includes(String(ctx.statusHargaDeal || ''));
+
+  box.innerHTML = `
+    <div class="detail-card" style="background:#f8fafc;">
+      <div class="detail-card-top">
+        <div>
+          <div class="detail-title">Finalisasi Harga SPK</div>
+          <div class="detail-sub">
+            ${escapeHtml(ctx.blokNoKavling || '-')} · ${escapeHtml(ctx.namaBuyer || '-')}
+          </div>
+        </div>
+        ${renderHargaDealStatusBadgeTHS(ctx.statusHargaDeal)}
+      </div>
+
+      <div class="detail-grid">
+        <div class="detail-item">
+          <div class="detail-label">Pricelist / Omset Kotor</div>
+          <div class="detail-value">${formatHargaDealRpTHS(ctx.hargaPricelist)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Minimal Nuansa 80%</div>
+          <div class="detail-value">${formatHargaDealRpTHS(ctx.minimalMasukNuansa)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Fee Maks Agency</div>
+          <div class="detail-value">${formatHargaDealRpTHS(ctx.feeAgencyMaks)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Fee Final Saat Ini</div>
+          <div class="detail-value">${isFinal ? formatHargaDealRpTHS(ctx.feeAgencyFinal) : 'Belum final'}</div>
+        </div>
+      </div>
+
+      <div id="upgradeHargaDealFinalFieldsTHS" class="${isFinal ? 'hidden' : ''}" style="margin-top:14px;">
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Harga Deal Final Buyer</label>
+            <input
+              id="upgradeHargaDealFinal"
+              type="text"
+              inputmode="numeric"
+              placeholder="Wajib saat transaksi naik DP / Lunas"
+              oninput="formatRupiahInput(this); previewUpgradeHargaDealFinalTHS(); calculateUpgradeSisa();"
+            >
+            <div class="field-help">
+              Minimal aman: ${formatHargaDealRpTHS(ctx.minimalMasukNuansa)}
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label>Disetujui Oleh</label>
+            <input id="upgradeApprovedHargaBy" type="text" placeholder="Contoh: Manager / Owner / Agency">
+          </div>
+
+          <div class="form-field full">
+            <label>Alasan Diskon / Catatan Harga</label>
+            <textarea id="upgradeAlasanDiskon" rows="2" placeholder="Contoh: Diskon closing dari agency saat DP/SPK."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div id="upgradeHargaDealPreviewTHS" style="margin-top:12px;"></div>
+    </div>
+  `;
+
+  previewUpgradeHargaDealFinalTHS();
+}
+
+function previewUpgradeHargaDealFinalTHS() {
+  const preview = document.getElementById('upgradeHargaDealPreviewTHS');
+  const ctx = hargaDealUpgradeContext;
+
+  if (!preview || !ctx) return;
+
+  const isFinal = ['Final SPK', 'Revisi Deal', 'Locked'].includes(String(ctx.statusHargaDeal || ''));
+
+  if (isFinal) {
+    preview.innerHTML = `
+      <div class="muted">
+        Harga deal sudah final. Pembayaran berikutnya akan memakai harga deal aktif.
+      </div>
+    `;
+    return;
+  }
+
+  const hargaDealFinal = toNumber(getValue('upgradeHargaDealFinal'));
+  const pricelist = Number(ctx.hargaPricelist || 0);
+  const minimal = Number(ctx.minimalMasukNuansa || 0);
+  const feeMaks = Number(ctx.feeAgencyMaks || 0);
+
+  if (!hargaDealFinal) {
+    preview.innerHTML = `
+      <div class="muted">
+        Jika pembayaran membuat status naik ke DP / Lunas, Harga Deal Final wajib diisi.
+      </div>
+    `;
+    return;
+  }
+
+  const diskon = Math.max(pricelist - hargaDealFinal, 0);
+  const feeFinal = Math.max(hargaDealFinal - minimal, 0);
+
+  let status = 'AMAN';
+  if (hargaDealFinal < minimal) status = 'TIDAK_AMAN';
+  else if (feeFinal <= feeMaks * 0.25) status = 'FEE_MENIPIS';
+
+  preview.innerHTML = `
+    <div class="detail-grid">
+      <div class="detail-item">
+        <div class="detail-label">Harga Deal Final</div>
+        <div class="detail-value">${formatHargaDealRpTHS(hargaDealFinal)}</div>
+      </div>
+
+      <div class="detail-item">
+        <div class="detail-label">Diskon Agency</div>
+        <div class="detail-value">${formatHargaDealRpTHS(diskon)}</div>
+      </div>
+
+      <div class="detail-item">
+        <div class="detail-label">Fee Agency Final</div>
+        <div class="detail-value">${formatHargaDealRpTHS(feeFinal)}</div>
+      </div>
+
+      <div class="detail-item">
+        <div class="detail-label">Status Deal</div>
+        <div class="detail-value">${renderHargaDealSimulationBadgeTHS(status)}</div>
+      </div>
+    </div>
+  `;
+}
+
+function getUpgradeHargaDealFinalPayloadTHS() {
+  return {
+    hargaDealFinal: cleanRupiah(getValue('upgradeHargaDealFinal')),
+    alasanDiskon: getValue('upgradeAlasanDiskon'),
+    approvedHargaBy: getValue('upgradeApprovedHargaBy')
+  };
+}
+
+function getUpgradeEffectiveHargaDealTHS(defaultHarga) {
+  const ctx = hargaDealUpgradeContext;
+
+  if (!ctx) return Number(defaultHarga || 0);
+
+  const isFinal = ['Final SPK', 'Revisi Deal', 'Locked'].includes(String(ctx.statusHargaDeal || ''));
+
+  if (isFinal && Number(ctx.hargaDealAktif || 0) > 0) {
+    return Number(ctx.hargaDealAktif || 0);
+  }
+
+  const inputFinal = toNumber(getValue('upgradeHargaDealFinal'));
+
+  if (inputFinal > 0) return inputFinal;
+
+  return Number(defaultHarga || ctx.hargaPricelist || 0);
+}
+
+/**
+ * =========================================================
+ * DETAIL BUYER - CARD HARGA DEAL
+ * ---------------------------------------------------------
+ * Stage 2B:
+ * Menampilkan ringkasan harga deal semua kavling milik buyer.
+ * Dipanggil dari renderBuyerDetail().
+ * =========================================================
+ */
+
+function loadHargaDealBuyerCardTHS(idBuyer) {
+  const box = document.getElementById('buyerHargaDealCardTHS');
+
+  if (!box) return;
+
+  if (!idBuyer) {
+    box.innerHTML = '<div class="muted">Pilih buyer untuk melihat harga deal.</div>';
+    return;
+  }
+
+  box.innerHTML = '<div class="loading">Memuat harga deal buyer...</div>';
+
+  API.getHargaDealDetailByBuyerTHS(idBuyer)
+    .then(function(result) {
+      renderHargaDealBuyerCardTHS(result);
+    })
+    .catch(function(error) {
+      box.innerHTML =
+        '<div class="empty">Gagal memuat harga deal buyer: ' +
+        escapeHtml(error.message) +
+        '</div>';
+    });
+}
+
+
+// function renderHargaDealBuyerCardTHS(result) {
+//   const box = document.getElementById('buyerHargaDealCardTHS');
+//   if (!box) return;
+
+//   const buyer = result.buyer || {};
+//   const summary = result.summary || {};
+//   const rows = result.rows || [];
+
+//   let html = `
+//     <div class="detail-card harga-deal-detail-card">
+//       <div class="detail-card-top">
+//         <div>
+//           <div class="detail-title">Ringkasan Harga Deal Buyer</div>
+//           <div class="detail-sub">
+//             ${escapeHtml(buyer.namaBuyer || '-')} · ${formatNumber(summary.totalKavling || 0)} kavling
+//           </div>
+//         </div>
+
+//         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+//           <span class="badge badge-dp">${formatNumber(summary.finalCount || 0)} Final</span>
+//           <span class="badge badge-hold">${formatNumber(summary.belumFinalCount || 0)} Belum Final</span>
+//           <span class="badge badge-lunas">${formatNumber(summary.lockedCount || 0)} Locked</span>
+//         </div>
+//       </div>
+
+//       <div class="detail-grid">
+//         <div class="detail-item">
+//           <div class="detail-label">Total Pricelist</div>
+//           <div class="detail-value">${formatHargaDealRpTHS(summary.totalPricelist)}</div>
+//         </div>
+
+//         <div class="detail-item">
+//           <div class="detail-label">Minimal Nuansa 80%</div>
+//           <div class="detail-value">${formatHargaDealRpTHS(summary.totalMinimalNuansa)}</div>
+//         </div>
+
+//         <div class="detail-item">
+//           <div class="detail-label">Total Deal Final</div>
+//           <div class="detail-value">
+//             ${summary.totalHargaDealFinal > 0 ? formatHargaDealRpTHS(summary.totalHargaDealFinal) : 'Belum ada final'}
+//           </div>
+//         </div>
+
+//         <div class="detail-item">
+//           <div class="detail-label">Total Masuk Approved</div>
+//           <div class="detail-value">${formatHargaDealRpTHS(summary.totalMasukApproved)}</div>
+//         </div>
+
+//         <div class="detail-item">
+//           <div class="detail-label">Fee Maks Agency</div>
+//           <div class="detail-value">${formatHargaDealRpTHS(summary.totalFeeMaks)}</div>
+//         </div>
+
+//         <div class="detail-item">
+//           <div class="detail-label">Fee Agency Final</div>
+//           <div class="detail-value">
+//             ${summary.totalFeeFinal > 0 ? formatHargaDealRpTHS(summary.totalFeeFinal) : 'Belum final'}
+//           </div>
+//         </div>
+
+//         <div class="detail-item">
+//           <div class="detail-label">Diskon Agency</div>
+//           <div class="detail-value">
+//             ${summary.totalDiskonAgency > 0 ? formatHargaDealRpTHS(summary.totalDiskonAgency) : 'Belum ada diskon final'}
+//           </div>
+//         </div>
+
+//         <div class="detail-item">
+//           <div class="detail-label">Alert Harga</div>
+//           <div class="detail-value">
+//             ${formatNumber(summary.tidakAmanCount || 0)} tidak aman · ${formatNumber(summary.feeMenipisCount || 0)} fee menipis
+//           </div>
+//         </div>
+//       </div>
+//   `;
+
+//   if (!rows.length) {
+//     html += `
+//       <div class="empty" style="margin-top:12px;">
+//         Buyer ini belum memiliki kavling approved untuk dihitung harga deal.
+//       </div>
+//     `;
+//   } else {
+//     html += `
+//       <div class="buyer-harga-deal-list">
+//     `;
+
+//     rows.forEach(function(row) {
+//       html += renderHargaDealBuyerKavlingRowTHS(row);
+//     });
+
+//     html += `
+//       </div>
+//     `;
+//   }
+
+//   html += `
+//       <div class="timeline-note harga-deal-note-BELUM_FINAL" style="margin-top:12px;">
+//         Catatan: Kavling berstatus BF boleh Belum Final. Harga Deal Final wajib saat DP/SPK. Fee agency final hanya resmi jika status harga sudah Final SPK / Revisi Deal / Locked.
+//       </div>
+//     </div>
+//   `;
+
+//   box.innerHTML = html;
+// }
+
+function renderHargaDealBuyerStatusBadgeSafeTHS(status) {
+  const s = String(status || '').trim();
+
+  if (!s || s === '-' || s.toLowerCase() === 'belum final') {
+    return '<span class="badge badge-hold">Belum Final</span>';
+  }
+
+  if (s === 'Final SPK') {
+    return '<span class="badge badge-dp">Final SPK</span>';
+  }
+
+  if (s === 'Revisi Deal') {
+    return '<span class="badge badge-dp">Revisi Deal</span>';
+  }
+
+  if (s === 'Locked') {
+    return '<span class="badge badge-lunas">Locked</span>';
+  }
+
+  return '<span class="badge badge-hold">' + escapeHtml(s) + '</span>';
+}
+
+// BARU
+function renderHargaDealBuyerCardTHS(result) {
+  const box = document.getElementById('buyerHargaDealCardTHS');
+  if (!box) return;
+
+  result = result || {};
+
+  const buyer = result.buyer || {};
+  const summary = result.summary || {};
+  const rows = result.rows || [];
+
+  const totalOriginal = rows.reduce(function(sum, row) {
+    return sum + Number(
+      row.hargaPricelistOriginal ||
+      row.hargaPricelistAcuan ||
+      row.hargaPricelist ||
+      0
+    );
+  }, 0);
+
+  const totalSpareDiskon = rows.reduce(function(sum, row) {
+    const aktif = String(row.spareDiskonAktif || 'TIDAK').trim() === 'YA';
+    return sum + (aktif ? Number(row.spareDiskonNominal || 0) : 0);
+  }, 0);
+
+  const totalAdjusted = rows.reduce(function(sum, row) {
+    const original = Number(
+      row.hargaPricelistOriginal ||
+      row.hargaPricelistAcuan ||
+      row.hargaPricelist ||
+      0
+    );
+
+    const spare = String(row.spareDiskonAktif || 'TIDAK').trim() === 'YA'
+      ? Number(row.spareDiskonNominal || 0)
+      : 0;
+
+    return sum + Number(
+      row.hargaPricelistAdjusted ||
+      row.hargaPricelist ||
+      Math.max(original - spare, 0) ||
+      0
+    );
+  }, 0);
+
+  // R8E-1M - Pisahkan Final Resmi vs Estimasi Semua Kavling Buyer
+  function isBuyerFinalDealRowTHS_(row) {
+    const s = String(row.statusHargaDeal || '').trim();
+    return ['Final SPK', 'Revisi Deal', 'Locked'].includes(s);
+  }
+
+  function getBuyerAdjustedPriceTHS_(row) {
+    const original = Number(
+      row.hargaPricelistOriginal ||
+      row.hargaPricelistAcuan ||
+      row.hargaPricelist ||
+      0
+    );
+
+    const spareAktif = String(row.spareDiskonAktif || 'TIDAK').trim() === 'YA';
+    const spare = spareAktif ? Number(row.spareDiskonNominal || 0) : 0;
+
+    return Number(
+      row.hargaPricelistAdjusted ||
+      row.hargaPricelist ||
+      Math.max(original - spare, 0) ||
+      0
+    );
+  }
+
+  // 1) Final resmi = hanya kavling yang status harga sudah Final SPK / Revisi Deal / Locked
+  const totalHargaDealFinalResmi = rows.reduce(function(sum, row) {
+    if (!isBuyerFinalDealRowTHS_(row)) return sum;
+    return sum + Number(row.hargaDealAktif || 0);
+  }, 0);
+
+  // 2) Estimasi semua kavling = kavling final pakai harga deal aktif,
+  // kavling belum final pakai harga adjusted sebagai estimasi tagihan sementara.
+  const totalEstimasiTagihanSemuaKavling = rows.reduce(function(sum, row) {
+    const adjusted = getBuyerAdjustedPriceTHS_(row);
+    const deal = Number(row.hargaDealAktif || 0);
+
+    if (isBuyerFinalDealRowTHS_(row) && deal > 0) {
+      return sum + deal;
+    }
+
+    return sum + adjusted;
+  }, 0);
+
+  // Diskon agency hanya dihitung resmi dari kavling yang sudah final.
+  const totalDiskonAgencyFinalResmi = rows.reduce(function(sum, row) {
+    if (!isBuyerFinalDealRowTHS_(row)) return sum;
+
+    const adjusted = getBuyerAdjustedPriceTHS_(row);
+    const deal = Number(row.hargaDealAktif || 0);
+
+    return sum + Math.max(adjusted - deal, 0);
+  }, 0);
+
+  const totalMasukApproved = Number(summary.totalMasukApproved || 0);
+
+  const totalSisaFinalResmi = totalHargaDealFinalResmi > 0
+    ? Math.max(totalHargaDealFinalResmi - totalMasukApproved, 0)
+    : 0;
+
+  const totalSisaEstimasiSemuaKavling = totalEstimasiTagihanSemuaKavling > 0
+    ? Math.max(totalEstimasiTagihanSemuaKavling - totalMasukApproved, 0)
+    : 0;
+
+  const progressFinalResmi = totalHargaDealFinalResmi > 0
+    ? Math.min(Math.round((totalMasukApproved / totalHargaDealFinalResmi) * 100), 100)
+    : 0;
+
+  const progressEstimasiSemuaKavling = totalEstimasiTagihanSemuaKavling > 0
+    ? Math.min(Math.round((totalMasukApproved / totalEstimasiTagihanSemuaKavling) * 100), 100)
+    : 0;
+
+  // Alias lama supaya bagian HTML lama tidak langsung error.
+  const totalHargaDeal = totalHargaDealFinalResmi;
+  const totalDiskonAgency = totalDiskonAgencyFinalResmi;
+  const totalSisaBuyer = totalSisaFinalResmi;
+  const progressPercent = progressFinalResmi;
+
+  const totalMinimalNuansa = Number(summary.totalMinimalNuansa || 0);
+  const totalFeeMaks = Number(summary.totalFeeMaks || 0);
+  const totalFeeFinal = Number(summary.totalFeeFinal || 0);
+
+  let html = `
+    <div class="detail-card harga-deal-detail-card">
+      <div class="detail-card-top">
+        <div>
+          <div class="detail-title">Ringkasan Harga Deal Buyer</div>
+          <div class="detail-sub">
+            ${escapeHtml(buyer.namaBuyer || '-')} · ${formatNumber(summary.totalKavling || rows.length || 0)} kavling
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="badge badge-dp">${formatNumber(summary.finalCount || 0)} Final</span>
+          <span class="badge badge-hold">${formatNumber(summary.belumFinalCount || 0)} Belum Final</span>
+          <span class="badge badge-lunas">${formatNumber(summary.lockedCount || 0)} Locked</span>
+        </div>
+      </div>
+
+      <div class="buyer-final-price-card-ths buyer-final-price-card-buyer-ths">
+        <div class="buyer-final-price-head-ths">
+          <div>
+            <div class="buyer-final-price-kicker-ths">Rincian Harga Final Buyer</div>
+            <div class="buyer-final-price-title-ths">Akumulasi semua kavling aktif milik buyer</div>
+          </div>
+          <div class="buyer-final-price-badge-ths">
+            ${totalSpareDiskon > 0 ? 'Ada Spare' : 'Tanpa Spare'}
+          </div>
+        </div>
+
+        <div class="buyer-final-price-flow-ths">
+          <div class="buyer-final-price-row-ths">
+            <span>Total Harga Master / Original</span>
+            <strong>${formatHargaDealRpTHS(totalOriginal)}</strong>
+          </div>
+
+          <div class="buyer-final-price-row-ths minus">
+            <span>Total Spare Diskon Developer</span>
+            <strong>${totalSpareDiskon > 0 ? '- ' + formatHargaDealRpTHS(totalSpareDiskon) : formatHargaDealRpTHS(0)}</strong>
+          </div>
+
+          <div class="buyer-final-price-row-ths result">
+            <span>Total Harga Setelah Spare / Adjusted</span>
+            <strong>${formatHargaDealRpTHS(totalAdjusted)}</strong>
+          </div>
+
+          <div class="buyer-final-price-row-ths minus">
+            <span>Total Diskon Agency / Tambahan Buyer</span>
+            <strong>${totalDiskonAgency > 0 ? '- ' + formatHargaDealRpTHS(totalDiskonAgency) : formatHargaDealRpTHS(0)}</strong>
+          </div>
+
+          <div class="buyer-final-price-row-ths final">
+            <span>Total Harga Deal Final Resmi</span>
+            <strong>${totalHargaDeal > 0 ? formatHargaDealRpTHS(totalHargaDeal) : 'Belum Final'}</strong>
+          </div>
+
+          <div class="buyer-final-price-row-ths minus">
+            <span>Total Masuk Approved</span>
+            <strong>${totalMasukApproved > 0 ? '- ' + formatHargaDealRpTHS(totalMasukApproved) : formatHargaDealRpTHS(0)}</strong>
+          </div>
+
+          <div class="buyer-final-price-row-ths remaining">
+            <span>Sisa Bayar Final Resmi</span>
+            <strong>${totalHargaDeal > 0 ? formatHargaDealRpTHS(totalSisaBuyer) : '-'}</strong>
+          </div>
+
+          <div class="buyer-final-price-row-ths final">
+            <span>Estimasi Tagihan Semua Kavling</span>
+            <strong>${formatHargaDealRpTHS(totalEstimasiTagihanSemuaKavling)}</strong>
+          </div>
+
+          <div class="buyer-final-price-row-ths remaining">
+            <span>Sisa Estimasi Semua Kavling</span>
+            <strong>${formatHargaDealRpTHS(totalSisaEstimasiSemuaKavling)}</strong>
+          </div>
+
+        </div>
+
+        <div class="buyer-final-price-formula-ths">
+          <div>
+            ${totalSpareDiskon > 0
+              ? `${formatHargaDealRpTHS(totalOriginal)} - ${formatHargaDealRpTHS(totalSpareDiskon)} = ${formatHargaDealRpTHS(totalAdjusted)}`
+              : `${formatHargaDealRpTHS(totalOriginal)} = ${formatHargaDealRpTHS(totalAdjusted)}`
+            }
+          </div>
+
+          <div>
+            ${totalHargaDealFinalResmi > 0
+              ? `Final resmi: ${formatHargaDealRpTHS(totalHargaDealFinalResmi)} - ${formatHargaDealRpTHS(totalMasukApproved)} = ${formatHargaDealRpTHS(totalSisaFinalResmi)}`
+              : `Final resmi: belum tersedia karena masih ada kavling Belum Final.`
+            }
+          </div>
+
+          <div>
+            Estimasi semua kavling:
+            ${formatHargaDealRpTHS(totalEstimasiTagihanSemuaKavling)}
+            - ${formatHargaDealRpTHS(totalMasukApproved)}
+            = ${formatHargaDealRpTHS(totalSisaEstimasiSemuaKavling)}
+          </div>
+        </div>
+      </div>
+
+      <div class="detail-grid harga-deal-fee-grid-ths">
+        <div class="detail-item">
+          <div class="detail-label">Total Adjusted / Basis Fee</div>
+          <div class="detail-value">${formatHargaDealRpTHS(totalAdjusted)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Total Minimal Nuansa 80%</div>
+          <div class="detail-value">${formatHargaDealRpTHS(totalMinimalNuansa)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Total Harga Deal Aktif</div>
+          <div class="detail-value">
+            ${totalHargaDeal > 0 ? formatHargaDealRpTHS(totalHargaDeal) : 'Belum ada final'}
+          </div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Total Masuk Approved</div>
+          <div class="detail-value">${formatHargaDealRpTHS(totalMasukApproved)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Total Fee Maks Agency 20%</div>
+          <div class="detail-value">${formatHargaDealRpTHS(totalFeeMaks)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Total Fee Agency Final</div>
+          <div class="detail-value">
+            ${totalFeeFinal > 0 ? formatHargaDealRpTHS(totalFeeFinal) : 'Belum final'}
+          </div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Total Diskon Agency</div>
+          <div class="detail-value">${formatHargaDealRpTHS(totalDiskonAgency)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Total Sisa Bayar by Deal</div>
+          <div class="detail-value">
+            ${totalHargaDeal > 0 ? formatHargaDealRpTHS(totalSisaBuyer) : '-'}
+          </div>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-bar" style="width:${progressPercent}%"></div>
+      </div>
+
+      <div class="muted" style="margin-top:8px;">
+        Progress total by harga deal aktif: ${progressPercent}%
+      </div>
+  `;
+
+  // if (rows.length) {
+  //   html += `
+  //     <div class="buyer-price-breakdown-list-ths">
+  //       <div class="buyer-price-breakdown-title-ths">Breakdown Per Kavling</div>
+  //   `;
+
+  //   rows.forEach(function(row) {
+  //     const original = Number(
+  //       row.hargaPricelistOriginal ||
+  //       row.hargaPricelistAcuan ||
+  //       row.hargaPricelist ||
+  //       0
+  //     );
+
+  //     const spareAktif = String(row.spareDiskonAktif || 'TIDAK').trim() === 'YA';
+  //     const spare = spareAktif ? Number(row.spareDiskonNominal || 0) : 0;
+
+  //     const adjusted = Number(
+  //       row.hargaPricelistAdjusted ||
+  //       row.hargaPricelist ||
+  //       Math.max(original - spare, 0) ||
+  //       0
+  //     );
+
+  //     const statusHargaDeal = String(
+  //       row.statusHargaDeal ||
+  //       row.statusDeal ||
+  //       ''
+  //     ).trim();
+
+  //     const isBelumFinal = /belum/i.test(statusHargaDeal);
+  //     const isFinalResmi = /final|locked/i.test(statusHargaDeal) && !isBelumFinal;
+
+  //     const deal = Number(row.hargaDealAktif || row.hargaDealFinal || 0);
+  //     const masuk = Number(row.totalBayarApproved || 0);
+
+  //     const diskonAgency = Number(
+  //       row.diskonAgency ||
+  //       Math.max(adjusted - deal, 0) ||
+  //       0
+  //     );
+
+  //     const feeMaks = Number(row.feeAgencyMaks || Math.round(adjusted * 0.2) || 0);
+  //     const feeFinal = Number(row.feeAgencyFinal || 0);
+
+  //     const sisaEstimasi = adjusted > 0 ? Math.max(adjusted - masuk, 0) : 0;
+  //     const sisaFinal = deal > 0 ? Math.max(deal - masuk, 0) : 0;
+
+  //     const progressBase = isFinalResmi && deal > 0 ? deal : adjusted;
+  //     const progress = progressBase > 0
+  //       ? Math.min(Math.round((masuk / progressBase) * 100), 100)
+  //       : 0;
+
+  //     const labelDeal = isFinalResmi ? 'Harga Deal Final' : 'Estimasi Tagihan';
+  //     const labelSisa = isFinalResmi ? 'Sisa Final Resmi' : 'Sisa Estimasi';
+  //     const labelFee = isFinalResmi ? 'Fee Final Resmi' : 'Fee Belum Resmi';
+
+  //     const valueDeal = isFinalResmi
+  //       ? formatHargaDealRpTHS(deal)
+  //       : formatHargaDealRpTHS(adjusted);
+
+  //     const valueSisa = isFinalResmi
+  //       ? formatHargaDealRpTHS(sisaFinal)
+  //       : formatHargaDealRpTHS(sisaEstimasi);
+
+  //     const valueFee = isFinalResmi && feeFinal > 0
+  //       ? formatHargaDealRpTHS(feeFinal)
+  //       : 'Belum resmi';
+
+  //     html += `
+  //       <div class="buyer-price-breakdown-row-ths">
+  //         <div class="buyer-price-breakdown-head-ths">
+  //           <div>
+  //             <strong>${escapeHtml(row.blokNoKavling || row.idKavling || '-')}</strong>
+  //             <span>${escapeHtml(row.type || '-')} · ${formatNumber(row.luasTanah || 0)} m²</span>
+  //           </div>
+  //           <div>
+  //             ${renderHargaDealBuyerStatusBadgeSafeTHS(row.statusHargaDeal)}
+  //           </div>
+  //         </div>
+
+  //         <div class="buyer-price-breakdown-grid-ths">
+  //           <div>
+  //             <span>Original</span>
+  //             <strong>${formatHargaDealRpTHS(original)}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>Spare</span>
+  //             <strong>${spare > 0 ? '- ' + formatHargaDealRpTHS(spare) : formatHargaDealRpTHS(0)}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>Adjusted / Basis Fee</span>
+  //             <strong>${formatHargaDealRpTHS(adjusted)}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>Diskon Agency</span>
+  //             <strong>${diskonAgency > 0 ? '- ' + formatHargaDealRpTHS(diskonAgency) : formatHargaDealRpTHS(0)}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>${labelDeal}</span>
+  //             <strong>${valueDeal}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>Total Masuk</span>
+  //             <strong>${formatHargaDealRpTHS(masuk)}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>Fee Maks Agency 20%</span>
+  //             <strong>${formatHargaDealRpTHS(feeMaks)}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>${labelFee}</span>
+  //             <strong>${valueFee}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>${labelSisa}</span>
+  //             <strong>${valueSisa}</strong>
+  //           </div>
+
+  //           <div>
+  //             <span>Progress</span>
+  //             <strong>${progress}%</strong>
+  //           </div>
+  //         </div>
+
+  //         <div class="buyer-price-breakdown-progress-ths">
+  //           <div style="width:${progress}%"></div>
+  //         </div>
+  //       </div>
+  //     `;
+  //   });
+
+  //   html += `</div>`;
+  // }
+
+  if (summary.tidakAmanCount || summary.feeMenipisCount) {
+    html += `
+      <div class="harga-deal-note-ths">
+        Perhatian: ${formatNumber(summary.tidakAmanCount || 0)} kavling tidak aman,
+        ${formatNumber(summary.feeMenipisCount || 0)} kavling fee menipis.
+      </div>
+    `;
+  } else {
+    html += `
+      <div class="harga-deal-note-ths">
+        Ringkasan buyer aman. Total fee agency sudah dihitung dari total Harga Deal Aktif dikurangi total Minimal Masuk Nuansa.
+      </div>
+    `;
+  }
+
+  html += `</div>`;
+
+  box.innerHTML = html;
+}
+// LAMA
+
+function renderHargaDealBuyerKavlingRowTHS(row) {
+  const isFinal = ['Final SPK', 'Revisi Deal', 'Locked'].includes(String(row.statusHargaDeal || ''));
+
+  const progressPercent = row.progressByHargaDeal
+    ? Math.min(Math.round(Number(row.progressByHargaDeal || 0) * 100), 100)
+    : 0;
+
+  return `
+    <div class="buyer-harga-deal-card">
+      <div class="buyer-kavling-top">
+        <div>
+          <div class="buyer-kavling-title">
+            ${escapeHtml(row.blokNoKavling || row.idKavling || '-')}
+          </div>
+          <div class="buyer-kavling-sub">
+            ${escapeHtml(row.idKavling || '-')} · 
+            ${escapeHtml(row.type || '-')} · 
+            ${formatNumber(row.luas || 0)} m²
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+          ${renderHargaDealStatusBadgeTHS(row.statusHargaDeal)}
+          ${renderHargaDealSimulationBadgeTHS(row.statusSimulasi)}
+          ${renderHargaDealRevisiButtonTHS(row)}
+        </div>
+      </div>
+
+      <div class="detail-grid" style="margin-top:12px;">
+        <div class="detail-item">
+          <div class="detail-label">Pricelist</div>
+          <div class="detail-value">${formatHargaDealRpTHS(row.hargaPricelist)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Minimal Nuansa</div>
+          <div class="detail-value">${formatHargaDealRpTHS(row.minimalMasukNuansa)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Deal Aktif</div>
+          <div class="detail-value">
+            ${isFinal ? formatHargaDealRpTHS(row.hargaDealAktif) : 'Belum Final'}
+          </div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Total Masuk</div>
+          <div class="detail-value">${formatHargaDealRpTHS(row.totalBayarApproved)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Fee Maks</div>
+          <div class="detail-value">${formatHargaDealRpTHS(row.feeAgencyMaks)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Fee Final</div>
+          <div class="detail-value">
+            ${isFinal ? formatHargaDealRpTHS(row.feeAgencyFinal) : 'Belum resmi'}
+          </div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Diskon Agency</div>
+          <div class="detail-value">
+            ${isFinal ? formatHargaDealRpTHS(row.diskonAgency) : 'Belum final'}
+          </div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Sisa by Deal</div>
+          <div class="detail-value">
+            ${isFinal ? formatHargaDealRpTHS(row.sisaBayarByHargaDeal) : '-'}
+          </div>
+        </div>
+      </div>
+
+      <div class="progress-wrap" style="margin-top:12px;">
+        <div class="progress-bar" style="width:${progressPercent}%"></div>
+      </div>
+
+      <div class="muted" style="margin-top:8px;">
+        Progress by harga deal aktif: <strong>${progressPercent}%</strong> · 
+        Agency: <strong>${escapeHtml(row.namaAgency || '-')}</strong> · 
+        Marketing: <strong>${escapeHtml(row.namaMarketing || '-')}</strong>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * =========================================================
+ * STAGE 3A - REVISI HARGA DEAL UI
+ * ---------------------------------------------------------
+ * Frontend page Revisi Harga Deal.
+ * =========================================================
+ */
+
+let revisiHargaDealOptionsTHS = [];
+let revisiHargaDealContextTHS = null;
+let isSubmittingRevisiHargaDealTHS = false;
+
+
+function loadRevisiHargaDealOptionsTHS() {
+  const select = document.getElementById('revisiHargaDealSelect');
+  const contextBox = document.getElementById('revisiHargaDealContextBox');
+  const form = document.getElementById('revisiHargaDealForm');
+
+  if (select) {
+    select.innerHTML = '<option value="">Memuat data revisi harga...</option>';
+  }
+
+  if (contextBox) {
+    contextBox.innerHTML = '';
+  }
+
+  if (form) {
+    form.classList.add('hidden');
+  }
+
+  revisiHargaDealOptionsTHS = [];
+  revisiHargaDealContextTHS = null;
+
+  API.getRevisiHargaDealOptionsTHS()
+    .then(function(rows) {
+      revisiHargaDealOptionsTHS = rows || [];
+      renderRevisiHargaDealOptionsTHS();
+    })
+    .catch(function(error) {
+      if (select) {
+        select.innerHTML = '<option value="">Gagal memuat data</option>';
+      }
+
+      showRevisiHargaDealAlertTHS('error', error.message);
+    });
+}
+
+
+function renderRevisiHargaDealOptionsTHS() {
+  const select = document.getElementById('revisiHargaDealSelect');
+  if (!select) return;
+
+  select.innerHTML = '<option value="">Pilih kavling yang akan direvisi</option>';
+
+  if (!revisiHargaDealOptionsTHS.length) {
+    select.innerHTML = '<option value="">Tidak ada kavling Final SPK / Revisi Deal</option>';
+    return;
+  }
+
+  revisiHargaDealOptionsTHS.forEach(function(row) {
+    const label = [
+      row.blokNoKavling || row.idKavling || '-',
+      row.namaBuyer || '-',
+      row.statusHargaDeal || '-',
+      'Deal Rp ' + formatNumber(row.hargaDealAktif || 0),
+      'Fee Rp ' + formatNumber(row.feeAgencyFinal || 0)
+    ].join(' | ');
+
+    select.innerHTML += `
+      <option value="${escapeHtml(row.idKavling || '')}">
+        ${escapeHtml(label)}
+      </option>
+    `;
+  });
+
+  // STAGE 3B - Jika page dibuka dari Detail Kavling/Buyer,
+  // auto pilih kavling yang dikirim dari tombol shortcut.
+  applyPendingOpenRevisiHargaDealTHS();
+}
+
+
+function onRevisiHargaDealChangeTHS() {
+  const idKavling = getValue('revisiHargaDealSelect');
+  const contextBox = document.getElementById('revisiHargaDealContextBox');
+  const form = document.getElementById('revisiHargaDealForm');
+
+  revisiHargaDealContextTHS = null;
+  window.revisiHargaDealContextTHS = null;
+
+  if (form) {
+    form.classList.add('hidden');
+  }
+
+  if (!idKavling) {
+    if (contextBox) contextBox.innerHTML = '';
+    return;
+  }
+
+  if (contextBox) {
+    contextBox.innerHTML = '<div class="loading">Memuat detail harga deal...</div>';
+  }
+
+  API.getRevisiHargaDealContextTHS(idKavling)
+    .then(function(ctx) {
+      revisiHargaDealContextTHS = ctx;
+      window.revisiHargaDealContextTHS = ctx;
+
+      if (typeof renderRevisiHargaDealActiveCardR7THS === 'function') {
+        renderRevisiHargaDealActiveCardR7THS(ctx);
+      } else {
+        renderRevisiHargaDealContextTHS(ctx);
+      }
+
+      if (form) {
+        form.classList.remove('hidden');
+      }
+
+      setValue('revisiHargaDealBaru', formatNumber(ctx.hargaDealAktif || 0));
+      setValue('revisiHargaDealApprovedBy', '');
+      setValue('revisiHargaDealAlasan', '');
+
+      // R8E-1F: isi default Spare Diskon dari context transaksi
+      const revisiSpareAktifEl = document.getElementById('revisiSpareDiskonAktif');
+      const revisiSpareNominalEl = document.getElementById('revisiSpareDiskonNominal');
+      const revisiSpareCatatanEl = document.getElementById('revisiCatatanSpareDiskon');
+
+      const spareAktifCtx =
+        ctx.spareDiskonAktif ||
+        ctx.SPARE_DISKON_AKTIF ||
+        'TIDAK';
+
+      const spareNominalCtx = Number(
+        ctx.spareDiskonNominal ||
+        ctx.SPARE_DISKON_NOMINAL ||
+        0
+      );
+
+      const spareCatatanCtx =
+        ctx.catatanSpareDiskon ||
+        ctx.CATATAN_SPARE_DISKON ||
+        '';
+
+      if (revisiSpareAktifEl) {
+        revisiSpareAktifEl.value = spareAktifCtx === 'YA' ? 'YA' : 'TIDAK';
+      }
+
+      if (revisiSpareNominalEl) {
+        revisiSpareNominalEl.value = spareNominalCtx > 0 ? formatNumber(spareNominalCtx) : '';
+        revisiSpareNominalEl.disabled = spareAktifCtx !== 'YA';
+        revisiSpareNominalEl.classList.toggle('trx-disabled-input-ths', spareAktifCtx !== 'YA');
+      }
+
+      if (revisiSpareCatatanEl) {
+        revisiSpareCatatanEl.value = spareCatatanCtx;
+      }
+
+      const minHelp = document.getElementById('revisiHargaDealMinHelp');
+      if (minHelp) {
+        minHelp.innerText =
+          'Minimal aman: Rp ' + formatNumber(ctx.minimalMasukNuansa || 0);
+      }
+
+      previewRevisiHargaDealTHS();
+    })
+    .catch(function(error) {
+      if (contextBox) {
+        contextBox.innerHTML =
+          '<div class="empty">Gagal memuat detail harga deal: ' +
+          escapeHtml(error.message) +
+          '</div>';
+      }
+    });
+}
+
+
+function renderRevisiHargaDealContextTHS(ctx) {
+  const box = document.getElementById('revisiHargaDealContextBox');
+  if (!box) return;
+
+  box.innerHTML = `
+    <div class="section">
+      <div class="section-title">Harga Deal Saat Ini</div>
+
+      <div class="detail-card harga-deal-detail-card">
+        <div class="detail-card-top">
+          <div>
+            <div class="detail-title">
+              ${escapeHtml(ctx.blokNoKavling || ctx.idKavling || '-')}
+            </div>
+            <div class="detail-sub">
+              ${escapeHtml(ctx.namaBuyer || '-')} ·
+              ${escapeHtml(ctx.namaAgency || '-')} ·
+              ${escapeHtml(ctx.namaMarketing || '-')}
+            </div>
+          </div>
+
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:flex-end;">
+            ${renderHargaDealStatusBadgeTHS(ctx.statusHargaDeal)}
+            ${renderHargaDealSimulationBadgeTHS(ctx.statusSimulasi)}
+            ${renderHargaDealRevisiButtonTHS(ctx)}
+          </div>
+        </div>
+
+        <div class="detail-grid">
+          <div class="detail-item">
+            <div class="detail-label">Pricelist / Omset Kotor</div>
+            <div class="detail-value">${formatHargaDealRpTHS(ctx.hargaPricelist)}</div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Minimal Nuansa 80%</div>
+            <div class="detail-value">${formatHargaDealRpTHS(ctx.minimalMasukNuansa)}</div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Deal Aktif Saat Ini</div>
+            <div class="detail-value">${formatHargaDealRpTHS(ctx.hargaDealAktif)}</div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Fee Agency Saat Ini</div>
+            <div class="detail-value">${formatHargaDealRpTHS(ctx.feeAgencyFinal)}</div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Fee Maks Agency</div>
+            <div class="detail-value">${formatHargaDealRpTHS(ctx.feeAgencyMaks)}</div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Diskon Agency Saat Ini</div>
+            <div class="detail-value">${formatHargaDealRpTHS(ctx.diskonAgency)}</div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Total Masuk Approved</div>
+            <div class="detail-value">${formatHargaDealRpTHS(ctx.totalBayarApproved)}</div>
+          </div>
+
+          <div class="detail-item">
+            <div class="detail-label">Sisa by Deal Saat Ini</div>
+            <div class="detail-value">${formatHargaDealRpTHS(ctx.sisaBayarByHargaDeal)}</div>
+          </div>
+        </div>
+
+        <div class="timeline-note harga-deal-note-BELUM_FINAL" style="margin-top:12px;">
+          Revisi harga deal akan memperbarui harga deal aktif dan menghitung ulang fee agency final.
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRevisiHargaDealActiveCardR7THS(ctx) {
+  const box = document.getElementById('revisiHargaDealContextBox');
+  if (!box || !ctx) return;
+
+  const hargaPricelist = Number(ctx.hargaPricelist || 0);
+  const hargaDealAktif = Number(ctx.hargaDealAktif || 0);
+  const minimalNuansa = Number(ctx.minimalMasukNuansa || 0);
+  const feeMaks = Number(ctx.feeAgencyMaks || 0);
+  const feeFinal = Number(ctx.feeAgencyFinal || 0);
+  const diskonAgency = Number(ctx.diskonAgency || 0);
+  const totalMasuk = Number(ctx.totalBayarApproved || 0);
+  const sisaDeal = Number(ctx.sisaBayarByHargaDeal || 0);
+
+  const progress = hargaDealAktif > 0
+    ? Math.min(Math.round((totalMasuk / hargaDealAktif) * 100), 100)
+    : 0;
+
+  box.innerHTML = `
+    <div class="section harga-deal-r7-section">
+      <div class="harga-deal-r7-hero">
+        <div>
+          <div class="harga-deal-r7-kicker">REVISI HARGA DEAL</div>
+          <div class="harga-deal-r7-title">
+            ${escapeHtml(ctx.blokNoKavling || ctx.idKavling || '-')}
+          </div>
+          <div class="harga-deal-r7-sub">
+            ${escapeHtml(ctx.namaBuyer || '-')} ·
+            ${escapeHtml(ctx.namaAgency || '-')} ·
+            ${escapeHtml(ctx.namaMarketing || '-')}
+          </div>
+        </div>
+
+        <div class="harga-deal-r7-badges">
+          ${renderHargaDealStatusBadgeTHS(ctx.statusHargaDeal)}
+          ${renderHargaDealSimulationBadgeTHS(ctx.statusSimulasi)}
+        </div>
+      </div>
+
+      <div class="harga-deal-r7-progress">
+        <div class="harga-deal-r7-progress-top">
+          <span>Progress by Harga Deal Aktif</span>
+          <strong>${formatNumber(progress)}%</strong>
+        </div>
+        <div class="harga-deal-r7-progress-track">
+          <div class="harga-deal-r7-progress-bar" style="width:${progress}%"></div>
+        </div>
+      </div>
+
+      <div class="harga-deal-r7-grid">
+        <div class="harga-deal-r7-item">
+          <span>Pricelist / Omset</span>
+          <strong>${formatHargaDealRpTHS(hargaPricelist)}</strong>
+        </div>
+
+        <div class="harga-deal-r7-item">
+          <span>Minimal Nuansa 80%</span>
+          <strong>${formatHargaDealRpTHS(minimalNuansa)}</strong>
+        </div>
+
+        <div class="harga-deal-r7-item highlight">
+          <span>Harga Deal Aktif</span>
+          <strong>${formatHargaDealRpTHS(hargaDealAktif)}</strong>
+        </div>
+
+        <div class="harga-deal-r7-item">
+          <span>Total Masuk Approved</span>
+          <strong>${formatHargaDealRpTHS(totalMasuk)}</strong>
+        </div>
+
+        <div class="harga-deal-r7-item">
+          <span>Fee Maks Agency</span>
+          <strong>${formatHargaDealRpTHS(feeMaks)}</strong>
+        </div>
+
+        <div class="harga-deal-r7-item highlight">
+          <span>Fee Agency Final</span>
+          <strong>${formatHargaDealRpTHS(feeFinal)}</strong>
+        </div>
+
+        <div class="harga-deal-r7-item">
+          <span>Diskon Agency</span>
+          <strong>${formatHargaDealRpTHS(diskonAgency)}</strong>
+        </div>
+
+        <div class="harga-deal-r7-item">
+          <span>Sisa by Deal</span>
+          <strong>${formatHargaDealRpTHS(sisaDeal)}</strong>
+        </div>
+      </div>
+
+      <div class="harga-deal-r7-note">
+        Revisi akan memperbarui Harga Deal Aktif dan menghitung ulang Fee Agency Final.
+        Minimal Nuansa tetap dijaga dari batas aman 80%.
+      </div>
+    </div>
+  `;
+}
+
+
+function previewRevisiHargaDealTHS() {
+  const preview = document.getElementById('revisiHargaDealPreview');
+  const ctx = revisiHargaDealContextTHS;
+
+  if (!preview || !ctx) return;
+
+  // const hargaBaru = toNumber(getValue('revisiHargaDealBaru'));
+  // const hargaLama = Number(ctx.hargaDealAktif || 0);
+  // const pricelist = Number(ctx.hargaPricelist || 0);
+  // const minimal = Number(ctx.minimalMasukNuansa || 0);
+  // const feeLama = Number(ctx.feeAgencyFinal || 0);
+
+  const hargaBaru = toNumber(getValue('revisiHargaDealBaru'));
+  const hargaLama = Number(ctx.hargaDealAktif || 0);
+  const feeLama = Number(ctx.feeAgencyFinal || 0);
+
+  const spareInput = getRevisiSpareDiskonInputTHS_();
+
+  const hargaPricelistOriginal = Number(
+    ctx.hargaPricelistOriginal ||
+    ctx.HARGA_PRICELIST_ORIGINAL ||
+    ctx.hargaPricelist ||
+    ctx.HARGA_PRICELIST ||
+    0
+  );
+
+  const spareNominalPreview = spareInput.aktif === 'YA'
+    ? Math.min(Number(spareInput.nominal || 0), hargaPricelistOriginal)
+    : 0;
+
+  const pricelist = Math.max(hargaPricelistOriginal - spareNominalPreview, 0);
+  const minimal = Math.round(pricelist * 0.8);
+  const feeMaksPreview = Math.round(pricelist * 0.2);
+
+  if (!hargaBaru) {
+    preview.innerHTML = '<div class="muted">Masukkan harga deal baru untuk melihat dampak revisi.</div>';
+    return;
+  }
+
+  const diskonAgencyBaru = Math.max(pricelist - hargaBaru, 0);
+  const feeBaru = Math.max(hargaBaru - minimal, 0);
+  const tambahanDiskon = Math.max(hargaLama - hargaBaru, 0);
+  const feeTerpotong = Math.max(feeLama - feeBaru, 0);
+
+  const spareInfoEl = document.getElementById('revisiSpareDiskonInfo');
+
+  if (spareInfoEl) {
+    if (spareInput.aktif === 'YA' && spareNominalPreview > 0) {
+      spareInfoEl.innerHTML =
+        '<b>Spare Diskon aktif Rp ' + formatNumber(spareNominalPreview) + '.</b><br>' +
+        'Dasar hitung berubah dari <b>Rp ' + formatNumber(hargaPricelistOriginal) + '</b> menjadi ' +
+        '<b>Rp ' + formatNumber(pricelist) + '</b>.<br>' +
+        'Minimal Nuansa dan Maks Fee Agency mengikuti harga setelah spare diskon.';
+    } else if (spareInput.aktif === 'YA') {
+      spareInfoEl.innerHTML =
+        '<b>Spare Diskon aktif, nominal belum diisi.</b><br>' +
+        'Isi nominal spare diskon agar minimal Nuansa dan fee agency dihitung ulang.';
+    } else {
+      spareInfoEl.innerHTML =
+        '<b>Spare Diskon tidak dipakai.</b><br>' +
+        'Dasar hitung memakai pricelist default: <b>Rp ' + formatNumber(hargaPricelistOriginal) + '</b>.';
+    }
+  }
+
+  let status = 'AMAN';
+
+  if (hargaBaru < minimal) {
+    status = 'TIDAK_AMAN';
+  // } else if (feeBaru <= Number(ctx.feeAgencyMaks || 0) * 0.25) {
+  } else if (feeBaru <= feeMaksPreview * 0.25) {
+    status = 'FEE_MENIPIS';
+  }
+
+  const warningHtml = status === 'TIDAK_AMAN'
+    ? `
+      <div class="alert alert-error" style="margin-top:12px;">
+        Harga deal baru tidak aman. Minimal masuk Nuansa adalah ${formatHargaDealRpTHS(minimal)}.
+      </div>
+    `
+    : '';
+
+  preview.innerHTML = `
+    <div class="detail-card">
+      <div class="detail-card-top">
+        <div>
+          <div class="detail-title">Dampak Revisi Harga</div>
+          <div class="detail-sub">
+            Bandingkan harga lama, harga baru, dan dampak ke fee agency.
+          </div>
+        </div>
+
+        ${renderHargaDealSimulationBadgeTHS(status)}
+      </div>
+
+      <div class="detail-grid">
+        <div class="detail-item">
+          <div class="detail-label">Harga Deal Lama</div>
+          <div class="detail-value">${formatHargaDealRpTHS(hargaLama)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Harga Deal Baru</div>
+          <div class="detail-value">${formatHargaDealRpTHS(hargaBaru)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Tambahan Diskon</div>
+          <div class="detail-value">${formatHargaDealRpTHS(tambahanDiskon)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Diskon Agency Baru</div>
+          <div class="detail-value">${formatHargaDealRpTHS(diskonAgencyBaru)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Fee Lama</div>
+          <div class="detail-value">${formatHargaDealRpTHS(feeLama)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Fee Baru</div>
+          <div class="detail-value">${formatHargaDealRpTHS(feeBaru)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Fee Terpotong</div>
+          <div class="detail-value">${formatHargaDealRpTHS(feeTerpotong)}</div>
+        </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Minimal Nuansa</div>
+          <div class="detail-value">${formatHargaDealRpTHS(minimal)}</div>
+        </div>
+      </div>
+
+      ${warningHtml}
+    </div>
+  `;
+}
+
+function getRevisiSpareDiskonInputTHS_() {
+  const aktifEl = document.getElementById('revisiSpareDiskonAktif');
+  const nominalEl = document.getElementById('revisiSpareDiskonNominal');
+  const catatanEl = document.getElementById('revisiCatatanSpareDiskon');
+
+  const aktif = aktifEl ? aktifEl.value : 'TIDAK';
+  const nominal = aktif === 'YA' && nominalEl
+    ? cleanRupiah(nominalEl.value)
+    : 0;
+
+  return {
+    aktif: aktif === 'YA' ? 'YA' : 'TIDAK',
+    nominal: nominal,
+    catatan: catatanEl ? catatanEl.value || '' : ''
+  };
+}
+
+function handleRevisiSpareDiskonChangeTHS() {
+  const aktifEl = document.getElementById('revisiSpareDiskonAktif');
+  const nominalEl = document.getElementById('revisiSpareDiskonNominal');
+
+  const aktif = aktifEl && aktifEl.value === 'YA';
+
+  if (nominalEl) {
+    if (!aktif) {
+      nominalEl.value = '';
+      nominalEl.disabled = true;
+      nominalEl.classList.add('trx-disabled-input-ths');
+    } else {
+      nominalEl.disabled = false;
+      nominalEl.classList.remove('trx-disabled-input-ths');
+    }
+  }
+
+  previewRevisiHargaDealTHS();
+}
+
+function handleRevisiSpareDiskonNominalInputTHS(el) {
+  if (!el) return;
+
+  const raw = cleanRupiah(el.value);
+  el.value = raw > 0 ? formatNumber(raw) : '';
+
+  previewRevisiHargaDealTHS();
+}
+
+
+function submitRevisiHargaDealFormTHS(event) {
+  event.preventDefault();
+
+  if (isSubmittingRevisiHargaDealTHS) return;
+
+  const ctx = revisiHargaDealContextTHS;
+
+  if (!ctx) {
+    showRevisiHargaDealAlertTHS('error', 'Pilih kavling terlebih dahulu.');
+    return;
+  }
+
+  // const hargaDealBaru = toNumber(getValue('revisiHargaDealBaru'));
+  // const minimal = Number(ctx.minimalMasukNuansa || 0);
+
+  const hargaDealBaru = toNumber(getValue('revisiHargaDealBaru'));
+
+  const spareInputSubmit = getRevisiSpareDiskonInputTHS_();
+
+  const hargaPricelistOriginalSubmit = Number(
+    ctx.hargaPricelistOriginal ||
+    ctx.HARGA_PRICELIST_ORIGINAL ||
+    ctx.hargaPricelist ||
+    ctx.HARGA_PRICELIST ||
+    0
+  );
+
+  const spareNominalSubmit = spareInputSubmit.aktif === 'YA'
+    ? Math.min(Number(spareInputSubmit.nominal || 0), hargaPricelistOriginalSubmit)
+    : 0;
+
+  const hargaAdjustedSubmit = Math.max(hargaPricelistOriginalSubmit - spareNominalSubmit, 0);
+  const minimal = Math.round(hargaAdjustedSubmit * 0.8);
+
+  if (hargaDealBaru < minimal) {
+    showRevisiHargaDealAlertTHS(
+      'error',
+      'Harga deal baru tidak aman. Minimal masuk Nuansa adalah Rp ' + formatNumber(minimal) + '.'
+    );
+    return;
+  }
+
+  const yakin = confirm(
+    'Simpan revisi harga deal?\n\n' +
+    'Harga lama: Rp ' + formatNumber(ctx.hargaDealAktif || 0) + '\n' +
+    'Harga baru: Rp ' + formatNumber(hargaDealBaru)
+  );
+
+  if (!yakin) return;
+
+  isSubmittingRevisiHargaDealTHS = true;
+
+  const button = document.getElementById('revisiHargaDealSubmitButton');
+
+  if (button) {
+    button.disabled = true;
+    button.innerText = 'Menyimpan Revisi...';
+  }
+
+  // const spareInput = getRevisiSpareDiskonInputTHS_();
+
+  const payload = {
+    idKavling: ctx.idKavling,
+    hargaDealBaru: hargaDealBaru,
+    alasanRevisi: getValue('revisiHargaDealAlasan'),
+    approvedBy: getValue('revisiHargaDealApprovedBy'),
+
+    // R8E-1F: Spare Diskon pada Revisi Harga Deal
+    spareDiskonAktif: spareInputSubmit.aktif,
+    spareDiskonNominal: spareInputSubmit.nominal,
+    catatanSpareDiskon: spareInputSubmit.catatan
+  };
+
+  API.submitRevisiHargaDealTHS(payload)
+    .then(function(result) {
+      showRevisiHargaDealAlertTHS(
+        'success',
+        (result.message || 'Revisi berhasil.') +
+        ' Harga baru: Rp ' + formatNumber(result.hargaDealBaru || 0) +
+        '. Fee baru: Rp ' + formatNumber(result.feeBaru || 0) + '.'
+      );
+
+      isSubmittingRevisiHargaDealTHS = false;
+
+      if (button) {
+        button.disabled = false;
+        button.innerText = 'Simpan Revisi Harga Deal';
+      }
+
+
+      loadRevisiHargaDealOptionsTHS();
+
+      if (typeof loadManagerDashboard === 'function') {
+        loadManagerDashboard();
+      }
+
+      if (typeof loadLaporanTransaksi === 'function') {
+        loadLaporanTransaksi();
+      }
+
+      // STAGE 3B - Refresh data detail jika function tersedia.
+      if (typeof loadKavlingDetailOptions === 'function') {
+        loadKavlingDetailOptions();
+      }
+
+      if (typeof loadBuyerDetailOptions === 'function') {
+        loadBuyerDetailOptions();
+      }
+
+    })
+    .catch(function(error) {
+      isSubmittingRevisiHargaDealTHS = false;
+
+      if (button) {
+        button.disabled = false;
+        button.innerText = 'Simpan Revisi Harga Deal';
+      }
+
+      showRevisiHargaDealAlertTHS('error', error.message);
+    });
+}
+
+
+function showRevisiHargaDealAlertTHS(type, message) {
+  const alert = document.getElementById('revisiHargaDealAlert');
+  if (!alert) {
+    alert(type === 'error' ? message : message);
+    return;
+  }
+
+  alert.className = 'alert ' + (type === 'success' ? 'alert-success' : 'alert-error');
+  alert.innerText = message;
+  alert.classList.remove('hidden');
+
+  setTimeout(function() {
+    alert.classList.add('hidden');
+  }, 9000);
+}
+
+/**
+ * =========================================================
+ * STAGE 3B - SHORTCUT KE PAGE REVISI HARGA DEAL
+ * ---------------------------------------------------------
+ * Dipakai dari Detail Kavling / Detail Buyer.
+ *
+ * Flow:
+ * 1. User klik tombol Revisi Harga Deal.
+ * 2. Sistem pindah ke page Revisi Harga Deal.
+ * 3. Load dropdown revisi.
+ * 4. Auto pilih kavling.
+ * 5. Auto buka context/form revisi.
+ * =========================================================
+ */
+
+let pendingOpenRevisiHargaDealIdKavlingTHS = '';
+
+function openRevisiHargaDealFromDetailTHS(idKavling) {
+  if (!idKavling) {
+    alert('ID kavling kosong. Tidak bisa membuka revisi harga deal.');
+    return;
+  }
+
+  pendingOpenRevisiHargaDealIdKavlingTHS = idKavling;
+
+  // Cari tombol sidebar page Revisi Harga Deal agar active state menu tetap rapi.
+  const buttons = document.querySelectorAll('.menu-button');
+  let targetButton = null;
+
+  buttons.forEach(function(btn) {
+    const onclickText = btn.getAttribute('onclick') || '';
+
+    if (onclickText.includes("revisi-harga-deal")) {
+      targetButton = btn;
+    }
+  });
+
+  if (typeof showPage === 'function') {
+    showPage('revisi-harga-deal', targetButton || document.querySelector('.menu-button'));
+  } else {
+    alert('Function showPage tidak ditemukan.');
+  }
+}
+
+
+/**
+ * Dipanggil setelah dropdown revisi berhasil dirender.
+ * Jika ada pending id kavling dari Detail, maka dropdown langsung dipilih.
+ */
+function applyPendingOpenRevisiHargaDealTHS() {
+  if (!pendingOpenRevisiHargaDealIdKavlingTHS) return;
+
+  const select = document.getElementById('revisiHargaDealSelect');
+  if (!select) return;
+
+  const idKavling = pendingOpenRevisiHargaDealIdKavlingTHS;
+
+  const optionExists = Array.from(select.options).some(function(option) {
+    return String(option.value || '') === String(idKavling || '');
+  });
+
+  if (!optionExists) {
+    showRevisiHargaDealAlertTHS(
+      'error',
+      'Kavling ini belum bisa direvisi. Revisi hanya tersedia untuk status harga Final SPK / Revisi Deal, dan belum Locked.'
+    );
+
+    pendingOpenRevisiHargaDealIdKavlingTHS = '';
+    return;
+  }
+
+  select.value = idKavling;
+  pendingOpenRevisiHargaDealIdKavlingTHS = '';
+
+  onRevisiHargaDealChangeTHS();
+
+  const page = document.getElementById('page-revisi-harga-deal');
+  if (page) {
+    page.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+/**
+ * Tombol Revisi Harga Deal.
+ * Hanya muncul untuk:
+ * - Final SPK
+ * - Revisi Deal
+ *
+ * Tidak muncul untuk:
+ * - Belum Final
+ * - Locked
+ */
+function renderHargaDealRevisiButtonTHS(ctx) {
+  const status = String(ctx.statusHargaDeal || '');
+
+  if (!['Final SPK', 'Revisi Deal'].includes(status)) {
+    return '';
+  }
+
+  return `
+    <button
+      type="button"
+      class="small-button"
+      onclick="openRevisiHargaDealFromDetailTHS('${escapeJs(ctx.idKavling || '')}')"
+    >
+      Revisi Harga Deal
+    </button>
+  `;
+}
+
+
+window.getRevisiSpareDiskonInputTHS_ = getRevisiSpareDiskonInputTHS_;
+window.handleRevisiSpareDiskonChangeTHS = handleRevisiSpareDiskonChangeTHS;
+window.handleRevisiSpareDiskonNominalInputTHS = handleRevisiSpareDiskonNominalInputTHS;
+
+</script>

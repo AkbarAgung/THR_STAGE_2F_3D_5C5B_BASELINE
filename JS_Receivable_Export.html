@@ -1,0 +1,1377 @@
+<script>
+/**
+ * =========================================================
+ * JS_Receivable_Export.html
+ * STAGE 2E.1D.5B.2 — RECEIVABLE CANVAS JPG RENDERER FRONTEND
+ * =========================================================
+ *
+ * ISOLATED RENDERER RULES
+ * - Frontend hanya merender payload Backend Export Adapter 5B.1.
+ * - Tidak menghitung ulang formula bisnis Receivable Engine.
+ * - Tidak mengubah Dashboard Agency, Selected Agency Detail, atau database.
+ * - Finance basis wajib APPROVED.
+ * - PUBLIC_TOP_10 tidak didukung.
+ * - Collection Rate null ditampilkan sebagai tanda pisah.
+ * - Belum memasang tombol Download/Share produksi; integrasi UX dikerjakan
+ *   pada tahap berikutnya.
+ */
+
+const AGENCY_RECEIVABLE_CANVAS_RENDERER_V2 = Object.freeze({
+  STAGE: '2E.1D.5B.2',
+  VERSION: '2E.1D.5B.2-canvas-renderer-v1',
+  CONTRACT_VERSION: '2E.1D.5A-export-contract-v1',
+  ADAPTER_VERSION: '2E.1D.5B-export-adapter-v1',
+  WIDTH: 1600,
+  HEIGHT: 1110,
+  JPEG_QUALITY: 0.92,
+  ROWS_PER_PAGE: 7,
+  ALLOWED_METRICS: [
+    'RECEIVABLE_OUTSTANDING',
+    'COLLECTED_RECEIVABLE',
+    'COLLECTION_RATE'
+  ],
+  ALLOWED_TEMPLATES: [
+    'MANAGERIAL_TOP',
+    'FULL_RANKING'
+  ],
+  COLORS: {
+    greenDeep: '#021A14',
+    green: '#063C2C',
+    greenMid: '#0B5B3E',
+    greenLight: '#1AA66A',
+    gold: '#D8B44C',
+    goldSoft: '#F8E7A5',
+    cream: '#FFFDF6',
+    panel: '#FBFAF5',
+    ink: '#142019',
+    muted: '#6B776F',
+    line: '#DDE4DF',
+    white: '#FFFFFF',
+    danger: '#B42318',
+    silver: '#A8B4BF',
+    bronze: '#B87333'
+  }
+});
+
+let agencyReceivableCanvasLogoImageTHS_ = null;
+let agencyReceivableCanvasLogoPromiseTHS_ = null;
+let agencyReceivableCanvasLastPayloadTHS_ = null;
+let agencyReceivableCanvasLastRenderTHS_ = null;
+
+/**
+ * Mengambil payload resmi 5B.1 memakai filter halaman aktif.
+ */
+function fetchAgencyReceivableCanvasPayloadTHSV2(overrides) {
+  const request = buildAgencyReceivableCanvasRequestTHSV2_(overrides || {});
+
+  if (
+    !window.API ||
+    typeof API.getAgencyReceivableExportPayloadTHSV2 !== 'function'
+  ) {
+    return Promise.reject(
+      new Error('API.getAgencyReceivableExportPayloadTHSV2 belum tersedia di JS_API.html.')
+    );
+  }
+
+  return API.getAgencyReceivableExportPayloadTHSV2(request)
+    .then(function(payload) {
+      validateAgencyReceivableCanvasPayloadTHSV2_(payload);
+      agencyReceivableCanvasLastPayloadTHS_ = payload;
+      return payload;
+    });
+}
+
+/**
+ * Entry point utama renderer.
+ * Menghasilkan array page object berisi canvas, blob, dataUrl, dan fileName.
+ */
+function renderAgencyReceivableCanvasPagesTHSV2(payload) {
+  validateAgencyReceivableCanvasPayloadTHSV2_(payload);
+
+  return ensureAgencyReceivableCanvasBrandAssetTHSV2_()
+    .catch(function() {
+      return null;
+    })
+    .then(function(logoImage) {
+      const pages = payload.pagination && Array.isArray(payload.pagination.pages)
+        ? payload.pagination.pages
+        : [];
+
+      const safePages = pages.length
+        ? pages
+        : [{ page: 1, pageCount: 1, rowCount: 0, rows: [] }];
+
+      const canvases = safePages.map(function(page) {
+        return drawAgencyReceivableCanvasPageTHSV2_(payload, page, logoImage);
+      });
+
+      return Promise.all(
+        canvases.map(function(canvas, index) {
+          const page = safePages[index];
+          return convertAgencyReceivableCanvasToFileTHSV2_(
+            canvas,
+            payload,
+            page
+          );
+        })
+      ).then(function(files) {
+        const result = {
+          success: true,
+          stage: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.STAGE,
+          version: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.VERSION,
+          payload: payload,
+          pageCount: files.length,
+          files: files
+        };
+
+        agencyReceivableCanvasLastRenderTHS_ = result;
+        return result;
+      });
+    });
+}
+
+/**
+ * Convenience entry point: fetch backend lalu render.
+ */
+function buildAgencyReceivableCanvasExportTHSV2(overrides) {
+  return fetchAgencyReceivableCanvasPayloadTHSV2(overrides || {})
+    .then(renderAgencyReceivableCanvasPagesTHSV2);
+}
+
+/**
+ * Preview test terisolasi. Membuka halaman preview tanpa mengubah Layout.
+ */
+function previewAgencyReceivableCanvasRendererTHSV2(overrides) {
+  const previewWindow = window.open('', '_blank');
+
+  if (previewWindow) {
+    previewWindow.document.write(
+      '<!doctype html><html><head><title>Receivable Canvas Preview</title>' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<style>body{margin:0;background:#0b1713;color:#fff;font-family:Arial,sans-serif}' +
+      '.wrap{padding:24px;display:grid;gap:24px}.card{background:#10231c;padding:14px;border-radius:18px}' +
+      'img{display:block;width:100%;height:auto;border-radius:12px}.meta{margin:0 0 10px;font-size:13px;opacity:.78}</style>' +
+      '</head><body><div class="wrap" id="previewRoot"><p>Menyiapkan preview Canvas...</p></div></body></html>'
+    );
+    previewWindow.document.close();
+  }
+
+  return buildAgencyReceivableCanvasExportTHSV2(overrides || {})
+    .then(function(result) {
+      if (!previewWindow) {
+        throw new Error('Popup preview diblokir browser. Izinkan popup lalu jalankan ulang.');
+      }
+
+      const root = previewWindow.document.getElementById('previewRoot');
+      root.innerHTML = '';
+
+      result.files.forEach(function(file, index) {
+        const card = previewWindow.document.createElement('div');
+        card.className = 'card';
+
+        const meta = previewWindow.document.createElement('p');
+        meta.className = 'meta';
+        meta.textContent = 'Halaman ' + (index + 1) + ' · ' + file.fileName;
+
+        const image = previewWindow.document.createElement('img');
+        image.src = file.dataUrl;
+        image.alt = file.fileName;
+
+        card.appendChild(meta);
+        card.appendChild(image);
+        root.appendChild(card);
+      });
+
+      return result;
+    })
+    .catch(function(error) {
+      if (previewWindow) {
+        const root = previewWindow.document.getElementById('previewRoot');
+        if (root) {
+          root.innerHTML = '<p>Preview gagal: ' + escapeAgencyReceivableCanvasHtmlTHSV2_(
+            error && error.message ? error.message : String(error)
+          ) + '</p>';
+        }
+      }
+      throw error;
+    });
+}
+
+/**
+ * Diagnostic live test. Jalankan dari DevTools Console:
+ * testAgencyReceivableCanvasRendererTHSV2()
+ */
+function testAgencyReceivableCanvasRendererTHSV2(overrides) {
+  const startedAt = Date.now();
+
+  return buildAgencyReceivableCanvasExportTHSV2(overrides || {})
+    .then(function(renderResult) {
+      const payload = renderResult.payload || {};
+      const files = renderResult.files || [];
+      const expectedPages = Number(
+        payload.pagination && payload.pagination.pageCount || 0
+      );
+      const errors = [];
+
+      if (files.length !== expectedPages) {
+        errors.push('Rendered page count tidak sama dengan backend pagination.');
+      }
+
+      files.forEach(function(file, index) {
+        if (!file.canvas) {
+          errors.push('Canvas halaman ' + (index + 1) + ' tidak tersedia.');
+          return;
+        }
+
+        if (file.canvas.width !== AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.WIDTH) {
+          errors.push('Lebar Canvas halaman ' + (index + 1) + ' tidak sesuai.');
+        }
+
+        if (file.canvas.height !== AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.HEIGHT) {
+          errors.push('Tinggi Canvas halaman ' + (index + 1) + ' tidak sesuai.');
+        }
+
+        if (!file.blob || file.blob.size <= 0) {
+          errors.push('Blob JPG halaman ' + (index + 1) + ' kosong.');
+        }
+
+        if (!/^data:image\/jpeg;base64,/.test(file.dataUrl || '')) {
+          errors.push('Data URL halaman ' + (index + 1) + ' bukan JPEG.');
+        }
+      });
+
+      const result = {
+        success: errors.length === 0,
+        stage: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.STAGE,
+        version: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.VERSION,
+        contractVersion: payload.metadata && payload.metadata.exportContractVersion || '',
+        adapterVersion: payload.metadata && payload.metadata.exportVersion || '',
+        metric: payload.scope && payload.scope.metric || '',
+        template: payload.scope && payload.scope.template || '',
+        financeBasis: payload.scope && payload.scope.financeBasis || '',
+        gateStatus: payload.integrity && payload.integrity.gateStatus || '',
+        canvasWidth: files[0] && files[0].canvas ? files[0].canvas.width : 0,
+        canvasHeight: files[0] && files[0].canvas ? files[0].canvas.height : 0,
+        jpegQuality: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.JPEG_QUALITY,
+        expectedPageCount: expectedPages,
+        renderedPageCount: files.length,
+        rowCount: payload.pagination && payload.pagination.rowCount || 0,
+        logoLoaded: !!agencyReceivableCanvasLogoImageTHS_,
+        publicTop10Absent: payload.scope && payload.scope.template !== 'PUBLIC_TOP_10',
+        durationMs: Date.now() - startedAt,
+        errors: errors
+      };
+
+      console.table(result);
+      if (errors.length) {
+        console.error('Agency Receivable Canvas Renderer errors:', errors);
+      }
+
+      return result;
+    })
+    .catch(function(error) {
+      const result = {
+        success: false,
+        stage: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.STAGE,
+        version: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.VERSION,
+        durationMs: Date.now() - startedAt,
+        errors: [error && error.message ? error.message : String(error)]
+      };
+
+      console.error(result);
+      return result;
+    });
+}
+
+/**
+ * Static test tanpa request backend.
+ */
+function testAgencyReceivableCanvasRendererStaticTHSV2() {
+  const requiredFunctions = [
+    'fetchAgencyReceivableCanvasPayloadTHSV2',
+    'renderAgencyReceivableCanvasPagesTHSV2',
+    'buildAgencyReceivableCanvasExportTHSV2',
+    'previewAgencyReceivableCanvasRendererTHSV2',
+    'testAgencyReceivableCanvasRendererTHSV2'
+  ];
+
+  const missingFunctions = requiredFunctions.filter(function(name) {
+    return typeof window[name] !== 'function';
+  });
+
+  const result = {
+    success: missingFunctions.length === 0,
+    stage: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.STAGE,
+    version: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.VERSION,
+    missingFunctions: missingFunctions,
+    apiReady: !!(
+      window.API &&
+      typeof API.getAgencyReceivableExportPayloadTHSV2 === 'function'
+    ),
+    width: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.WIDTH,
+    height: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.HEIGHT,
+    rowsPerPage: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.ROWS_PER_PAGE,
+    jpegQuality: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.JPEG_QUALITY,
+    allowedMetricCount: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.ALLOWED_METRICS.length,
+    allowedTemplateCount: AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.ALLOWED_TEMPLATES.length
+  };
+
+  console.table(result);
+  return result;
+}
+
+/**
+ * =========================================================
+ * REQUEST & CONTRACT VALIDATION
+ * =========================================================
+ */
+function buildAgencyReceivableCanvasRequestTHSV2_(overrides) {
+  let request = {};
+
+  if (typeof buildAgencyReceivableFilterPayloadTHSV2_ === 'function') {
+    request = buildAgencyReceivableFilterPayloadTHSV2_() || {};
+  } else {
+    request = {
+      metric: getAgencyReceivableCanvasElementValueTHSV2_(
+        'receivableMetricFilter',
+        'RECEIVABLE_OUTSTANDING'
+      ),
+      template: getAgencyReceivableCanvasElementValueTHSV2_(
+        'receivableTemplateFilter',
+        'MANAGERIAL_TOP'
+      ),
+      period: getAgencyReceivableCanvasElementValueTHSV2_(
+        'receivablePeriodFilter',
+        'last7'
+      ),
+      startDate: getAgencyReceivableCanvasElementValueTHSV2_(
+        'receivableStartDate',
+        ''
+      ),
+      endDate: getAgencyReceivableCanvasElementValueTHSV2_(
+        'receivableEndDate',
+        ''
+      ),
+      topLimit: Number(
+        getAgencyReceivableCanvasElementValueTHSV2_('receivableTopLimit', '10')
+      ),
+      search: getAgencyReceivableCanvasElementValueTHSV2_(
+        'receivableSearchInput',
+        ''
+      ),
+      applySearch: false,
+      includeZeroRows: false,
+      includeUnitRows: false
+    };
+  }
+
+  Object.keys(overrides || {}).forEach(function(key) {
+    request[key] = overrides[key];
+  });
+
+  const metric = String(request.metric || 'RECEIVABLE_OUTSTANDING').toUpperCase();
+  const template = String(request.template || 'MANAGERIAL_TOP').toUpperCase();
+
+  request.metric = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.ALLOWED_METRICS.indexOf(metric) >= 0
+    ? metric
+    : 'RECEIVABLE_OUTSTANDING';
+
+  request.template = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.ALLOWED_TEMPLATES.indexOf(template) >= 0
+    ? template
+    : 'MANAGERIAL_TOP';
+
+  request.includeUnitRows = false;
+  request.topLimit = Math.max(1, Math.min(Number(request.topLimit || 10), 20));
+
+  return request;
+}
+
+function validateAgencyReceivableCanvasPayloadTHSV2_(payload) {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Payload export Receivable tidak tersedia.');
+  }
+
+  const requiredKeys = [
+    'metadata',
+    'scope',
+    'integrity',
+    'summary',
+    'presentation',
+    'rows',
+    'pagination',
+    'notes'
+  ];
+
+  const missing = requiredKeys.filter(function(key) {
+    return payload[key] === null || payload[key] === undefined;
+  });
+
+  if (missing.length) {
+    throw new Error('Kontrak payload Canvas tidak lengkap: ' + missing.join(', '));
+  }
+
+  if (payload.success !== true) {
+    throw new Error('Backend Export Adapter mengembalikan success=false.');
+  }
+
+  if (payload.integrity.gateStatus === 'FAIL') {
+    throw new Error('Integrity Gate Receivable berstatus FAIL.');
+  }
+
+  if (payload.scope.financeBasis !== 'APPROVED') {
+    throw new Error('Finance basis Canvas wajib APPROVED.');
+  }
+
+  if (payload.scope.template === 'PUBLIC_TOP_10') {
+    throw new Error('PUBLIC_TOP_10 dilarang pada Receivable Canvas.');
+  }
+
+  if (!Array.isArray(payload.rows)) {
+    throw new Error('payload.rows wajib berupa array.');
+  }
+
+  if (!payload.pagination || !Array.isArray(payload.pagination.pages)) {
+    throw new Error('payload.pagination.pages wajib berupa array.');
+  }
+
+  const canvas = payload.presentation.canvas || {};
+  if (
+    Number(canvas.width || 0) !== AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.WIDTH ||
+    Number(canvas.height || 0) !== AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.HEIGHT
+  ) {
+    throw new Error('Dimensi Canvas backend tidak sesuai kontrak 1600 × 1110.');
+  }
+}
+
+/**
+ * =========================================================
+ * BRAND ASSET
+ * =========================================================
+ */
+function ensureAgencyReceivableCanvasBrandAssetTHSV2_() {
+  if (
+    agencyReceivableCanvasLogoImageTHS_ &&
+    agencyReceivableCanvasLogoImageTHS_.complete &&
+    agencyReceivableCanvasLogoImageTHS_.naturalWidth > 0
+  ) {
+    return Promise.resolve(agencyReceivableCanvasLogoImageTHS_);
+  }
+
+  if (agencyReceivableCanvasLogoPromiseTHS_) {
+    return agencyReceivableCanvasLogoPromiseTHS_;
+  }
+
+  const dataUri = resolveAgencyReceivableCanvasLogoDataUriTHSV2_();
+  if (!dataUri) {
+    return Promise.reject(new Error('Logo data URI tidak tersedia; vector fallback akan dipakai.'));
+  }
+
+  agencyReceivableCanvasLogoPromiseTHS_ = new Promise(function(resolve, reject) {
+    const image = new Image();
+    image.decoding = 'async';
+
+    image.onload = function() {
+      agencyReceivableCanvasLogoImageTHS_ = image;
+      resolve(image);
+    };
+
+    image.onerror = function() {
+      agencyReceivableCanvasLogoImageTHS_ = null;
+      agencyReceivableCanvasLogoPromiseTHS_ = null;
+      reject(new Error('Logo resmi The Halimun Salak gagal dimuat.'));
+    };
+
+    image.src = dataUri;
+  });
+
+  return agencyReceivableCanvasLogoPromiseTHS_;
+}
+
+function resolveAgencyReceivableCanvasLogoDataUriTHSV2_() {
+  if (
+    typeof AGENCY_RANKING_CANVAS_VISUAL_V2THS !== 'undefined' &&
+    AGENCY_RANKING_CANVAS_VISUAL_V2THS &&
+    AGENCY_RANKING_CANVAS_VISUAL_V2THS.LOGO_DATA_URI
+  ) {
+    return AGENCY_RANKING_CANVAS_VISUAL_V2THS.LOGO_DATA_URI;
+  }
+
+  if (
+    window.AGENCY_RECEIVABLE_LOGO_DATA_URI &&
+    /^data:image\//.test(window.AGENCY_RECEIVABLE_LOGO_DATA_URI)
+  ) {
+    return window.AGENCY_RECEIVABLE_LOGO_DATA_URI;
+  }
+
+  return '';
+}
+
+/**
+ * =========================================================
+ * CANVAS DRAWING
+ * =========================================================
+ */
+function drawAgencyReceivableCanvasPageTHSV2_(payload, page, logoImage) {
+  const config = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2;
+  const canvas = document.createElement('canvas');
+  canvas.width = config.WIDTH;
+  canvas.height = config.HEIGHT;
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) {
+    throw new Error('Canvas 2D context tidak tersedia.');
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  drawAgencyReceivableCanvasBackgroundTHSV2_(ctx, canvas.width, canvas.height);
+  drawAgencyReceivableCanvasHeaderTHSV2_(ctx, payload, page, logoImage);
+  drawAgencyReceivableCanvasSummaryTHSV2_(ctx, payload);
+  drawAgencyReceivableCanvasTableTHSV2_(ctx, payload, page);
+  drawAgencyReceivableCanvasFooterTHSV2_(ctx, payload, page);
+
+  return canvas;
+}
+
+function drawAgencyReceivableCanvasBackgroundTHSV2_(ctx, width, height) {
+  const colors = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS;
+  const gradient = ctx.createLinearGradient(0, 0, width, height);
+  gradient.addColorStop(0, colors.greenDeep);
+  gradient.addColorStop(0.58, colors.green);
+  gradient.addColorStop(1, '#132F20');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+
+  const glow = ctx.createRadialGradient(width * 0.78, 80, 10, width * 0.78, 80, 600);
+  glow.addColorStop(0, 'rgba(216,180,76,0.18)');
+  glow.addColorStop(1, 'rgba(216,180,76,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  ctx.globalAlpha = 0.12;
+  ctx.strokeStyle = colors.gold;
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 6; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo(840, height - 82 + i * 9);
+    ctx.bezierCurveTo(1060, height - 130 + i * 8, 1290, height - 26 + i * 6, width + 20, height - 92 + i * 4);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawAgencyReceivableCanvasHeaderTHSV2_(ctx, payload, page, logoImage) {
+  const colors = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS;
+  const metadata = payload.metadata || {};
+  const scope = payload.scope || {};
+  const metric = payload.presentation && payload.presentation.metric || {};
+  const integrity = payload.integrity || {};
+
+  ctx.fillStyle = colors.goldSoft;
+  ctx.font = '700 19px Arial, sans-serif';
+  ctx.fillText('AGENCY RECEIVABLE & COLLECTION REPORT', 64, 46);
+
+  ctx.fillStyle = colors.white;
+  ctx.font = '700 46px Georgia, serif';
+  drawAgencyReceivableCanvasFittedTextTHSV2_(
+    ctx,
+    metric.title || metadata.reportTitle || 'Klasemen Piutang Agency',
+    64,
+    95,
+    1000,
+    46,
+    33,
+    'Georgia, serif'
+  );
+
+  ctx.fillStyle = colors.goldSoft;
+  ctx.font = '700 23px Arial, sans-serif';
+  ctx.fillText(String(scope.metricLabel || metric.label || '').toUpperCase(), 64, 142);
+
+  ctx.fillStyle = colors.white;
+  ctx.font = '700 29px Georgia, serif';
+  ctx.fillText(metadata.projectName || 'THE HALIMUN SALAK', 64, 179);
+
+  drawAgencyReceivableCanvasPillTHSV2_(
+    ctx,
+    64,
+    194,
+    Math.min(420, Math.max(210, measureAgencyReceivableCanvasTextWidthTHSV2_(ctx, scope.periodLabel || 'Semua Data', '700 16px Arial') + 52)),
+    38,
+    scope.periodLabel || 'Semua Data',
+    'rgba(255,255,255,0.05)',
+    colors.gold
+  );
+
+  drawAgencyReceivableCanvasPillTHSV2_(
+    ctx,
+    500,
+    194,
+    250,
+    38,
+    'Finance ' + (scope.financeBasis || 'APPROVED'),
+    'rgba(255,255,255,0.05)',
+    'rgba(255,255,255,0.34)'
+  );
+
+  drawAgencyReceivableCanvasPillTHSV2_(
+    ctx,
+    766,
+    194,
+    240,
+    38,
+    'Gate ' + (integrity.gateStatus || 'PASS'),
+    'rgba(26,166,106,0.14)',
+    colors.greenLight
+  );
+
+  const logoX = 1320;
+  const logoY = 30;
+  const logoSize = 152;
+
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx,
+    logoX - 10,
+    logoY - 10,
+    logoSize + 20,
+    logoSize + 20,
+    24,
+    colors.cream
+  );
+  ctx.strokeStyle = colors.gold;
+  ctx.lineWidth = 4;
+  drawAgencyReceivableCanvasRoundedStrokeTHSV2_(
+    ctx,
+    logoX - 10,
+    logoY - 10,
+    logoSize + 20,
+    logoSize + 20,
+    24
+  );
+
+  if (logoImage && logoImage.naturalWidth > 0) {
+    drawAgencyReceivableCanvasImageContainTHSV2_(ctx, logoImage, logoX, logoY, logoSize, logoSize);
+  } else {
+    drawAgencyReceivableCanvasBrandFallbackTHSV2_(ctx, logoX, logoY, logoSize, logoSize);
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,255,255,0.74)';
+  ctx.font = '600 13px Arial, sans-serif';
+  ctx.fillText('Generated automatically', logoX + logoSize / 2, 210);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.58)';
+  ctx.font = '600 12px Arial, sans-serif';
+  ctx.fillText(
+    'Halaman ' + Number(page.page || 1) + ' dari ' + Number(page.pageCount || 1),
+    logoX + logoSize / 2,
+    229
+  );
+  ctx.textAlign = 'left';
+}
+
+function drawAgencyReceivableCanvasSummaryTHSV2_(ctx, payload) {
+  const colors = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS;
+  const summary = payload.summary || {};
+  const cards = payload.presentation && payload.presentation.summaryCards || [];
+  const x = 64;
+  const y = 252;
+  const gap = 16;
+  const totalWidth = 1472;
+  const cardWidth = (totalWidth - gap * 3) / 4;
+  const cardHeight = 105;
+
+  const fallback = [
+    { key: 'totalReceivableManaged', label: 'Total Piutang Dikelola', valueType: 'MONEY' },
+    { key: 'netCashCollection', label: 'Piutang Tertagih', valueType: 'MONEY' },
+    { key: 'closingReceivable', label: 'Sisa Piutang', valueType: 'MONEY' },
+    { key: 'collectionRate', label: 'Collection Rate', valueType: 'PERCENT_NULLABLE' }
+  ];
+
+  (cards.length ? cards : fallback).slice(0, 4).forEach(function(card, index) {
+    const cardX = x + index * (cardWidth + gap);
+    const value = summary[card.key];
+
+    drawAgencyReceivableCanvasRoundedRectTHSV2_(
+      ctx,
+      cardX,
+      y,
+      cardWidth,
+      cardHeight,
+      20,
+      'rgba(255,255,255,0.09)'
+    );
+    ctx.strokeStyle = index === 2
+      ? 'rgba(216,180,76,0.72)'
+      : 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = index === 2 ? 2 : 1;
+    drawAgencyReceivableCanvasRoundedStrokeTHSV2_(ctx, cardX, y, cardWidth, cardHeight, 20);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.66)';
+    ctx.font = '700 13px Arial, sans-serif';
+    ctx.fillText(String(card.label || '').toUpperCase(), cardX + 18, y + 27);
+
+    const formatted = formatAgencyReceivableCanvasValueTHSV2_(value, card.valueType);
+    ctx.fillStyle = colors.white;
+    drawAgencyReceivableCanvasFittedTextTHSV2_(
+      ctx,
+      formatted,
+      cardX + 18,
+      y + 67,
+      cardWidth - 36,
+      25,
+      18,
+      'Arial, sans-serif'
+    );
+
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = '600 12px Arial, sans-serif';
+    const meta = card.key === 'collectionRate'
+      ? 'Eligible net collection ÷ piutang dikelola'
+      : (card.key === 'closingReceivable'
+        ? 'Closing receivable akhir periode'
+        : (card.key === 'netCashCollection'
+          ? 'Finance Approved setelah refund'
+          : 'Exposure selama periode'));
+    ctx.fillText(meta, cardX + 18, y + 91);
+  });
+}
+
+function drawAgencyReceivableCanvasTableTHSV2_(ctx, payload, page) {
+  const colors = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS;
+  const scope = payload.scope || {};
+  const metric = payload.presentation && payload.presentation.metric || {};
+  const template = scope.template || 'MANAGERIAL_TOP';
+  const rows = Array.isArray(page.rows) ? page.rows : [];
+
+  const panelX = 64;
+  const panelY = 380;
+  const panelWidth = 1472;
+  const panelHeight = 565;
+  const innerX = panelX + 20;
+  const innerWidth = panelWidth - 40;
+  const headerY = panelY + 20;
+  const headerHeight = 56;
+  const rowHeight = template === 'FULL_RANKING' ? 68 : 64;
+
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx,
+    panelX,
+    panelY,
+    panelWidth,
+    panelHeight,
+    28,
+    colors.panel
+  );
+  ctx.strokeStyle = colors.gold;
+  ctx.lineWidth = 2;
+  drawAgencyReceivableCanvasRoundedStrokeTHSV2_(ctx, panelX, panelY, panelWidth, panelHeight, 28);
+
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx,
+    innerX,
+    headerY,
+    innerWidth,
+    headerHeight,
+    15,
+    '#06452F'
+  );
+
+  const columns = getAgencyReceivableCanvasColumnsTHSV2_(innerWidth);
+  let cursorX = innerX;
+
+  columns.forEach(function(column) {
+    ctx.fillStyle = colors.white;
+    ctx.font = '700 13px Arial, sans-serif';
+    ctx.textAlign = column.align || 'left';
+    const tx = column.align === 'right'
+      ? cursorX + column.width - 12
+      : (column.align === 'center'
+        ? cursorX + column.width / 2
+        : cursorX + 12);
+    ctx.fillText(column.label, tx, headerY + 35);
+    cursorX += column.width;
+  });
+  ctx.textAlign = 'left';
+
+  if (!rows.length) {
+    ctx.fillStyle = colors.muted;
+    ctx.font = '700 23px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Tidak ada agency pada scope export ini.', panelX + panelWidth / 2, panelY + 295);
+    ctx.font = '500 16px Arial, sans-serif';
+    ctx.fillText('Ubah periode atau filter lalu jalankan renderer kembali.', panelX + panelWidth / 2, panelY + 330);
+    ctx.textAlign = 'left';
+    return;
+  }
+
+  rows.forEach(function(row, index) {
+    const rowY = headerY + headerHeight + index * rowHeight;
+    drawAgencyReceivableCanvasRowBackgroundTHSV2_(ctx, row, rowY, innerX, innerWidth, rowHeight, index);
+    drawAgencyReceivableCanvasRowTHSV2_(
+      ctx,
+      row,
+      columns,
+      innerX,
+      rowY,
+      rowHeight,
+      metric,
+      template
+    );
+  });
+}
+
+function getAgencyReceivableCanvasColumnsTHSV2_(availableWidth) {
+  const widths = [72, 230, 120, 180, 165, 118, 170, 190, 155];
+  const total = widths.reduce(function(sum, value) { return sum + value; }, 0);
+  const scale = availableWidth / total;
+  const labels = [
+    ['rank', 'NO', 'center'],
+    ['agencyName', 'AGENCY', 'left'],
+    ['buyerUnit', 'BUYER / UNIT', 'center'],
+    ['totalReceivableManaged', 'PIUTANG DIKELOLA', 'right'],
+    ['grossCollection', 'GROSS COLLECTION', 'right'],
+    ['refundOut', 'REFUND', 'right'],
+    ['netCashCollection', 'PIUTANG TERTAGIH', 'right'],
+    ['closingReceivable', 'SISA PIUTANG', 'right'],
+    ['collectionRate', 'COLLECTION RATE', 'center']
+  ];
+
+  return labels.map(function(item, index) {
+    return {
+      key: item[0],
+      label: item[1],
+      align: item[2],
+      width: widths[index] * scale
+    };
+  });
+}
+
+function drawAgencyReceivableCanvasRowBackgroundTHSV2_(ctx, row, y, x, width, height, index) {
+  const rank = Number(row.rank || index + 1);
+  let fill = index % 2 === 0 ? '#FFFDFC' : '#F4F7F8';
+
+  if (rank === 1) fill = '#FFF4C9';
+  if (rank === 2) fill = '#ECF1F5';
+  if (rank === 3) fill = '#F7E3D1';
+
+  ctx.fillStyle = fill;
+  ctx.fillRect(x, y, width, height);
+
+  if (rank <= 3) {
+    ctx.fillStyle = rank === 1
+      ? AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS.gold
+      : (rank === 2
+        ? AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS.silver
+        : AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS.bronze);
+    ctx.fillRect(x, y, 5, height);
+  }
+
+  ctx.strokeStyle = 'rgba(20,32,25,0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x, y + height);
+  ctx.lineTo(x + width, y + height);
+  ctx.stroke();
+}
+
+function drawAgencyReceivableCanvasRowTHSV2_(ctx, row, columns, x, y, height, metric, template) {
+  const colors = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS;
+  let cursorX = x;
+  const mainY = template === 'FULL_RANKING' ? y + 25 : y + height / 2 + 5;
+
+  columns.forEach(function(column) {
+    const cellX = cursorX;
+    const cellWidth = column.width;
+
+    if (column.key === 'rank') {
+      drawAgencyReceivableCanvasRankTHSV2_(
+        ctx,
+        Number(row.rank || 0),
+        cellX + cellWidth / 2,
+        y + height / 2,
+        19
+      );
+    } else if (column.key === 'agencyName') {
+      ctx.fillStyle = colors.ink;
+      drawAgencyReceivableCanvasFittedTextTHSV2_(
+        ctx,
+        row.agencyName || '—',
+        cellX + 12,
+        mainY,
+        cellWidth - 24,
+        17,
+        12,
+        'Arial, sans-serif'
+      );
+
+      if (template === 'FULL_RANKING') {
+        ctx.fillStyle = colors.muted;
+        ctx.font = '600 10px Arial, sans-serif';
+        ctx.fillText(
+          row.rosterRegistered ? 'Master Agency' : 'Unregistered',
+          cellX + 12,
+          y + 47
+        );
+      }
+    } else if (column.key === 'buyerUnit') {
+      ctx.fillStyle = colors.ink;
+      ctx.font = '700 14px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        Number(row.buyerCount || 0) + ' / ' + Number(row.unitCount || 0),
+        cellX + cellWidth / 2,
+        mainY
+      );
+      if (template === 'FULL_RANKING') {
+        ctx.fillStyle = colors.muted;
+        ctx.font = '600 10px Arial, sans-serif';
+        ctx.fillText('buyer / unit', cellX + cellWidth / 2, y + 47);
+      }
+      ctx.textAlign = 'left';
+    } else if (column.key === 'collectionRate') {
+      const rateText = formatAgencyReceivableCanvasPercentTHSV2_(row.collectionRate);
+      ctx.fillStyle = colors.ink;
+      ctx.font = '700 14px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(rateText, cellX + cellWidth / 2, mainY - 4);
+      drawAgencyReceivableCanvasRateBarTHSV2_(
+        ctx,
+        row.collectionRate,
+        cellX + 16,
+        mainY + 7,
+        cellWidth - 32,
+        6
+      );
+      ctx.textAlign = 'left';
+    } else {
+      const value = Number(row[column.key] || 0);
+      const isMetric = metric && metric.valueField === column.key;
+      ctx.fillStyle = isMetric ? '#05613E' : colors.ink;
+      ctx.font = (isMetric ? '800 ' : '700 ') + '14px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      drawAgencyReceivableCanvasFittedTextAlignedTHSV2_(
+        ctx,
+        formatAgencyReceivableCanvasMoneyTHSV2_(value),
+        cellX + cellWidth - 12,
+        mainY,
+        cellWidth - 24,
+        14,
+        10,
+        'Arial, sans-serif',
+        'right'
+      );
+      ctx.textAlign = 'left';
+    }
+
+    cursorX += cellWidth;
+  });
+
+  if (template === 'FULL_RANKING') {
+    const detailText = [
+      'Awal ' + formatAgencyReceivableCanvasMoneyTHSV2_(row.openingReceivable),
+      'Tagihan Baru ' + formatAgencyReceivableCanvasMoneyTHSV2_(row.newBilling),
+      'Adj +' + formatAgencyReceivableCanvasMoneyTHSV2_(row.positivePriceAdjustment) +
+        ' / -' + formatAgencyReceivableCanvasMoneyTHSV2_(row.negativePriceAdjustment),
+      'Cancellation ' + formatAgencyReceivableCanvasMoneyTHSV2_(row.cancellationRelief),
+      'Credit ' + formatAgencyReceivableCanvasMoneyTHSV2_(row.creditBalance),
+      'Confidence ' + String(row.dataConfidence || '—')
+    ].join('   ·   ');
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 72, y + 39, 1340, 24);
+    ctx.clip();
+    ctx.fillStyle = colors.muted;
+    ctx.font = '600 10px Arial, sans-serif';
+    ctx.fillText(detailText, x + 302, y + 53);
+    ctx.restore();
+  }
+}
+
+function drawAgencyReceivableCanvasFooterTHSV2_(ctx, payload, page) {
+  const colors = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS;
+  const metadata = payload.metadata || {};
+  const scope = payload.scope || {};
+  const integrity = payload.integrity || {};
+  const notes = payload.notes || {};
+  const quality = notes.dataQuality || {};
+
+  const boxX = 64;
+  const boxY = 966;
+  const boxWidth = 1472;
+  const boxHeight = 58;
+
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx,
+    boxX,
+    boxY,
+    boxWidth,
+    boxHeight,
+    28,
+    'rgba(0,0,0,0.22)'
+  );
+  ctx.strokeStyle = colors.gold;
+  ctx.lineWidth = 1.5;
+  drawAgencyReceivableCanvasRoundedStrokeTHSV2_(ctx, boxX, boxY, boxWidth, boxHeight, 28);
+
+  ctx.fillStyle = colors.goldSoft;
+  ctx.font = '700 16px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  drawAgencyReceivableCanvasFittedCenteredTextTHSV2_(
+    ctx,
+    scope.scopeRule || 'Collection dibandingkan dengan piutang yang dikelola selama periode terpilih.',
+    boxX + boxWidth / 2,
+    boxY + 36,
+    boxWidth - 80,
+    16,
+    12,
+    'Arial, sans-serif'
+  );
+
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.font = '600 12px Arial, sans-serif';
+  ctx.fillText(
+    'Data bersumber dari Sistem Admin THS · Dibuat ' + formatAgencyReceivableCanvasTimestampTHSV2_(metadata.generatedAt),
+    800,
+    1050
+  );
+
+  ctx.fillStyle = 'rgba(248,231,165,0.72)';
+  ctx.font = '600 11px Arial, sans-serif';
+  ctx.fillText(
+    (metadata.projectName || 'The Halimun Salak') +
+    ' · ' + (metadata.exportVersion || '') +
+    ' · Coverage ' + Number(integrity.historicalCoveragePercent || 0) + '%' +
+    ' · Warning ' + Number(quality.warningCount || 0) +
+    ' · Page ' + Number(page.page || 1) + '/' + Number(page.pageCount || 1),
+    800,
+    1074
+  );
+
+  ctx.textAlign = 'left';
+}
+
+/**
+ * =========================================================
+ * DRAWING HELPERS
+ * =========================================================
+ */
+function drawAgencyReceivableCanvasRankTHSV2_(ctx, rank, centerX, centerY, radius) {
+  const colors = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS;
+  if (rank >= 1 && rank <= 3) {
+    const fill = rank === 1 ? colors.gold : (rank === 2 ? colors.silver : colors.bronze);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = rank === 2 ? '#24313B' : '#FFFFFF';
+  } else {
+    ctx.fillStyle = '#E5EBEF';
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#34434C';
+  }
+
+  ctx.font = '800 15px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(rank || '—'), centerX, centerY + 1);
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+}
+
+function drawAgencyReceivableCanvasRateBarTHSV2_(ctx, rate, x, y, width, height) {
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(ctx, x, y, width, height, height / 2, '#E2E9EC');
+  if (rate === null || rate === undefined) return;
+  const ratio = Math.max(0, Math.min(Number(rate || 0), 100)) / 100;
+  if (ratio <= 0) return;
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(
+    ctx,
+    x,
+    y,
+    Math.max(height, width * ratio),
+    height,
+    height / 2,
+    '#19A865'
+  );
+}
+
+function drawAgencyReceivableCanvasPillTHSV2_(ctx, x, y, width, height, text, fill, stroke) {
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(ctx, x, y, width, height, height / 2, fill);
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1.5;
+  drawAgencyReceivableCanvasRoundedStrokeTHSV2_(ctx, x, y, width, height, height / 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 14px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x + width / 2, y + 25);
+  ctx.textAlign = 'left';
+}
+
+function drawAgencyReceivableCanvasImageContainTHSV2_(ctx, image, x, y, width, height) {
+  const ratio = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+  const drawWidth = image.naturalWidth * ratio;
+  const drawHeight = image.naturalHeight * ratio;
+  const drawX = x + (width - drawWidth) / 2;
+  const drawY = y + (height - drawHeight) / 2;
+  ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+}
+
+function drawAgencyReceivableCanvasBrandFallbackTHSV2_(ctx, x, y, width, height) {
+  const colors = AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.COLORS;
+  const gradient = ctx.createLinearGradient(x, y, x, y + height);
+  gradient.addColorStop(0, '#5F8060');
+  gradient.addColorStop(1, '#173B2B');
+  drawAgencyReceivableCanvasRoundedRectTHSV2_(ctx, x, y, width, height, 18, gradient);
+
+  ctx.fillStyle = colors.goldSoft;
+  ctx.font = '700 18px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('THE', x + width / 2, y + 47);
+  ctx.font = '700 24px Georgia, serif';
+  ctx.fillText('HALIMUN', x + width / 2, y + 77);
+  ctx.fillText('SALAK', x + width / 2, y + 107);
+  ctx.font = '600 9px Arial, sans-serif';
+  ctx.fillText('Developed by Nuansa Alam', x + width / 2, y + 132);
+  ctx.textAlign = 'left';
+}
+
+function drawAgencyReceivableCanvasRoundedRectTHSV2_(ctx, x, y, width, height, radius, fillStyle) {
+  drawAgencyReceivableCanvasRoundedPathTHSV2_(ctx, x, y, width, height, radius);
+  ctx.fillStyle = fillStyle;
+  ctx.fill();
+}
+
+function drawAgencyReceivableCanvasRoundedStrokeTHSV2_(ctx, x, y, width, height, radius) {
+  drawAgencyReceivableCanvasRoundedPathTHSV2_(ctx, x, y, width, height, radius);
+  ctx.stroke();
+}
+
+function drawAgencyReceivableCanvasRoundedPathTHSV2_(ctx, x, y, width, height, radius) {
+  const r = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawAgencyReceivableCanvasFittedTextTHSV2_(ctx, text, x, y, maxWidth, startSize, minSize, family) {
+  return drawAgencyReceivableCanvasFittedTextAlignedTHSV2_(
+    ctx,
+    text,
+    x,
+    y,
+    maxWidth,
+    startSize,
+    minSize,
+    family,
+    'left'
+  );
+}
+
+function drawAgencyReceivableCanvasFittedTextAlignedTHSV2_(ctx, text, x, y, maxWidth, startSize, minSize, family, align) {
+  let size = startSize;
+  const safeText = String(text === null || text === undefined ? '' : text);
+  const weight = ctx.font.indexOf('800') >= 0 ? '800' : '700';
+
+  while (size > minSize) {
+    ctx.font = weight + ' ' + size + 'px ' + family;
+    if (ctx.measureText(safeText).width <= maxWidth) break;
+    size -= 1;
+  }
+
+  ctx.textAlign = align || 'left';
+  ctx.fillText(safeText, x, y);
+  ctx.textAlign = 'left';
+  return size;
+}
+
+function drawAgencyReceivableCanvasFittedCenteredTextTHSV2_(ctx, text, centerX, y, maxWidth, startSize, minSize, family) {
+  return drawAgencyReceivableCanvasFittedTextAlignedTHSV2_(
+    ctx,
+    text,
+    centerX,
+    y,
+    maxWidth,
+    startSize,
+    minSize,
+    family,
+    'center'
+  );
+}
+
+/**
+ * =========================================================
+ * FILE CONVERSION
+ * =========================================================
+ */
+function convertAgencyReceivableCanvasToFileTHSV2_(canvas, payload, page) {
+  const quality = Number(
+    payload.presentation &&
+    payload.presentation.canvas &&
+    payload.presentation.canvas.jpegQuality ||
+    AGENCY_RECEIVABLE_CANVAS_RENDERER_V2.JPEG_QUALITY
+  );
+
+  return canvasToAgencyReceivableBlobTHSV2_(canvas, quality)
+    .then(function(blob) {
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      const fileName = buildAgencyReceivableCanvasFileNameTHSV2_(payload, page);
+
+      return {
+        page: Number(page.page || 1),
+        pageCount: Number(page.pageCount || 1),
+        rowCount: Number(page.rowCount || 0),
+        fileName: fileName,
+        mimeType: 'image/jpeg',
+        quality: quality,
+        width: canvas.width,
+        height: canvas.height,
+        canvas: canvas,
+        blob: blob,
+        dataUrl: dataUrl
+      };
+    });
+}
+
+function canvasToAgencyReceivableBlobTHSV2_(canvas, quality) {
+  return new Promise(function(resolve, reject) {
+    if (typeof canvas.toBlob !== 'function') {
+      try {
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve(dataUrlToAgencyReceivableBlobTHSV2_(dataUrl));
+      } catch (error) {
+        reject(error);
+      }
+      return;
+    }
+
+    canvas.toBlob(function(blob) {
+      if (!blob) {
+        reject(new Error('Canvas gagal dikonversi menjadi Blob JPG.'));
+        return;
+      }
+      resolve(blob);
+    }, 'image/jpeg', quality);
+  });
+}
+
+function dataUrlToAgencyReceivableBlobTHSV2_(dataUrl) {
+  const parts = String(dataUrl || '').split(',');
+  const bytes = atob(parts[1] || '');
+  const array = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i += 1) {
+    array[i] = bytes.charCodeAt(i);
+  }
+  return new Blob([array], { type: 'image/jpeg' });
+}
+
+function buildAgencyReceivableCanvasFileNameTHSV2_(payload, page) {
+  const metadata = payload.metadata || {};
+  const base = String(metadata.fileNameBase || 'Piutang_Collection_Agency_THS')
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
+  const pageNumber = String(Number(page.page || 1)).padStart(2, '0');
+  const pageCount = String(Number(page.pageCount || 1)).padStart(2, '0');
+  return base + '_Page_' + pageNumber + '_of_' + pageCount + '.jpg';
+}
+
+/**
+ * =========================================================
+ * FORMAT HELPERS
+ * =========================================================
+ */
+function formatAgencyReceivableCanvasValueTHSV2_(value, type) {
+  switch (String(type || '').toUpperCase()) {
+    case 'PERCENT_NULLABLE':
+      return formatAgencyReceivableCanvasPercentTHSV2_(value);
+    case 'NUMBER':
+      return formatAgencyReceivableCanvasNumberTHSV2_(value);
+    case 'MONEY':
+    default:
+      return formatAgencyReceivableCanvasMoneyTHSV2_(value);
+  }
+}
+
+function formatAgencyReceivableCanvasMoneyTHSV2_(value) {
+  const amount = Number(value || 0);
+  return 'Rp ' + Math.round(amount).toLocaleString('id-ID');
+}
+
+function formatAgencyReceivableCanvasPercentTHSV2_(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '—';
+  return number.toLocaleString('id-ID', {
+    minimumFractionDigits: number % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2
+  }) + '%';
+}
+
+function formatAgencyReceivableCanvasNumberTHSV2_(value) {
+  return Number(value || 0).toLocaleString('id-ID');
+}
+
+function formatAgencyReceivableCanvasTimestampTHSV2_(value) {
+  const text = String(value || '').trim();
+  if (!text) return '-';
+  const date = new Date(text.replace(' ', 'T'));
+  if (Number.isNaN(date.getTime())) return text;
+  return date.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+}
+
+function getAgencyReceivableCanvasElementValueTHSV2_(id, fallback) {
+  const element = document.getElementById(id);
+  if (!element) return fallback;
+  return element.value === undefined || element.value === null
+    ? fallback
+    : element.value;
+}
+
+function measureAgencyReceivableCanvasTextWidthTHSV2_(ctx, text, font) {
+  const previous = ctx.font;
+  ctx.font = font;
+  const width = ctx.measureText(String(text || '')).width;
+  ctx.font = previous;
+  return width;
+}
+
+function escapeAgencyReceivableCanvasHtmlTHSV2_(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+// Ekspos explicit untuk diagnostic lintas file.
+window.fetchAgencyReceivableCanvasPayloadTHSV2 = fetchAgencyReceivableCanvasPayloadTHSV2;
+window.renderAgencyReceivableCanvasPagesTHSV2 = renderAgencyReceivableCanvasPagesTHSV2;
+window.buildAgencyReceivableCanvasExportTHSV2 = buildAgencyReceivableCanvasExportTHSV2;
+window.previewAgencyReceivableCanvasRendererTHSV2 = previewAgencyReceivableCanvasRendererTHSV2;
+window.testAgencyReceivableCanvasRendererTHSV2 = testAgencyReceivableCanvasRendererTHSV2;
+window.testAgencyReceivableCanvasRendererStaticTHSV2 = testAgencyReceivableCanvasRendererStaticTHSV2;
+</script>

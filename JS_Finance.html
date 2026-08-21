@@ -1,0 +1,342 @@
+<script>
+
+/* =========================
+   FINANCE VALIDATION MODULE
+   ========================= */
+
+// VALIDASI FINANCE
+    let financeValidationData = [];
+    let isSubmittingFinanceValidation = false;
+
+// LOAD FINANCE
+  function loadFinanceValidationList() {
+    const container = document.getElementById('financeValidationList');
+
+    if (container) {
+      container.innerHTML = '<div class="loading">Memuat data validasi finance...</div>';
+    }
+
+    API.getFinanceValidationTransactions()
+      .then(function(data) {
+        // success
+        financeValidationData = data || [];
+        renderFinanceValidationList();
+      })
+      .catch(function(error) {
+        // error
+        if (container) {
+          container.innerHTML = 
+            '<div class="empty">Gagal memuat validasi finance: ' + 
+            escapeHtml(error.message) + 
+            '</div>';
+        }
+      });
+  }
+// END LOAD FINANCE
+
+// RENDER FINANCE
+  function renderFinanceValidationList() {
+    const container = document.getElementById('financeValidationList');
+    const count = document.getElementById('financeValidationCount');
+
+    if (!container) return;
+
+    const search = document.getElementById('financeValidationSearchInput')?.value.toLowerCase().trim() || '';
+    const statusFilter = document.getElementById('financeValidationStatusFilter')?.value || '';
+
+    let rows = financeValidationData || [];
+
+    rows = rows.filter(row => {
+      const matchSearch = !search || String(row.rawSearchText || '').includes(search);
+      const matchStatus = !statusFilter || String(row.validasiFinance || 'Pending') === statusFilter;
+
+      return matchSearch && matchStatus;
+    });
+
+    if (count) {
+      count.innerText = 'Menampilkan ' + rows.length + ' transaksi';
+    }
+
+    if (!rows.length) {
+      container.innerHTML = '<div class="empty">Tidak ada transaksi sesuai filter.</div>';
+      return;
+    }
+
+    let html = '';
+
+    rows.forEach(row => {
+      const validasi = String(row.validasiFinance || 'Pending').trim();
+
+      const checkboxDisabled = validasi === 'Pending' ? '' : 'disabled';
+
+      const actionHtml = validasi === 'Pending'
+        ? `
+          <div class="detail-card" style="margin-top:12px; background:#f8fafc;">
+            <div class="form-grid">
+              <div class="form-field">
+                <label>Catatan Validasi</label>
+                <input id="financeNote-${escapeHtml(row.idTransaksi)}" type="text" placeholder="Catatan finance">
+              </div>
+
+              <div class="form-field">
+                <label>Aksi</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="small-button" onclick="submitFinanceValidationAction('${escapeJs(row.idTransaksi)}', 'Approved')">
+                    Approve
+                  </button>
+
+                  <button type="button" class="small-button danger-button" onclick="submitFinanceValidationAction('${escapeJs(row.idTransaksi)}', 'Rejected')">
+                    Reject
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `
+        : `
+          <div class="detail-card" style="margin-top:12px; background:#f8fafc;">
+            <div class="muted">
+              Transaksi sudah ${escapeHtml(validasi)}. Aksi validasi dikunci agar log tidak dobel.
+            </div>
+          </div>
+        `;
+
+      html += `
+        <div class="detail-card">
+          <div class="detail-card-top">
+            <div>
+              <div class="finance-check-row">
+                <input
+                  type="checkbox"
+                  class="finance-checkbox"
+                  data-finance-check="1"
+                  value="${escapeHtml(row.idTransaksi || '')}"
+                  ${checkboxDisabled}
+                >
+
+                <div>
+                  <div class="detail-title">${escapeHtml(row.namaBuyer || '-')}</div>
+                  <div class="detail-sub">
+                    ${escapeHtml(row.idTransaksi || '-')} · ${escapeHtml(row.blokNoKavling || '-')} · ${escapeHtml(row.idKavling || '-')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              ${financeBadge(row.validasiFinance || 'Pending')}
+              ${statusBadge(row.paymentStatus || '-')}
+            </div>
+          </div>
+
+          <div class="detail-grid">
+            <div class="detail-item">
+              <div class="detail-label">Nominal</div>
+              <div class="detail-value">Rp ${formatNumber(row.nominalBayar || 0)}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Metode</div>
+              <div class="detail-value">${escapeHtml(row.metodeBayar || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Rekening</div>
+              <div class="detail-value">${escapeHtml(row.namaRekening || row.namaBank || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Tanggal Bayar</div>
+              <div class="detail-value">${escapeHtml(row.tanggalBayar || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Agency</div>
+              <div class="detail-value">${escapeHtml(row.namaAgency || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Marketing</div>
+              <div class="detail-value">${escapeHtml(row.namaMarketing || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Validasi By</div>
+              <div class="detail-value">${escapeHtml(row.validasiBy || '-')}</div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-label">Validasi At</div>
+              <div class="detail-value">${escapeHtml(row.validasiAt || '-')}</div>
+            </div>
+          </div>
+
+          ${actionHtml}
+        </div>
+      `;
+    });
+
+    container.innerHTML = html;
+  }
+// END RENDER FINANCE
+
+// SUBMIT FINANCE VALIDATION
+  function submitFinanceValidationAction(idTransaksi, validationStatus) {
+    if (isSubmittingFinanceValidation) return;
+
+    const noteInput = document.getElementById('financeNote-' + idTransaksi);
+    const catatanValidasi = noteInput ? noteInput.value : '';
+
+    if (validationStatus === 'Rejected' && !catatanValidasi.trim()) {
+      alert('Catatan wajib diisi jika transaksi Rejected.');
+      return;
+    }
+
+    const yakin = confirm(
+      validationStatus === 'Approved'
+        ? 'Approve transaksi ini?'
+        : 'Reject transaksi ini?'
+    );
+
+    if (!yakin) return;
+
+    isSubmittingFinanceValidation = true;
+
+    API.submitFinanceValidation({
+      idTransaksi: idTransaksi,
+      validationStatus: validationStatus,
+      catatanValidasi: catatanValidasi
+    })
+      .then(function(result) {
+        alert(result.message || 'Validasi finance berhasil disimpan.');
+
+        isSubmittingFinanceValidation = false;
+
+        loadFinanceValidationList();
+
+        if (typeof loadManagerDashboard === 'function') {
+          loadManagerDashboard();
+        }
+
+        if (typeof loadLaporanTransaksi === 'function') {
+          loadLaporanTransaksi();
+        }
+      })
+      .catch(function(error) {
+        isSubmittingFinanceValidation = false;
+        alert('Gagal validasi finance: ' + error.message);
+      });
+  }
+// END SUBMIT FINANCE VALIDATION
+
+// FINANCE BADGE - STATUS
+  function financeBadge(status) {
+    const value = String(status || 'Pending');
+
+    let cls = 'badge';
+
+    if (value === 'Approved') cls += ' badge-lunas';
+    else if (value === 'Rejected') cls += ' badge-bf';
+    else cls += ' badge-hold';
+
+    return `<span class="${cls}">${escapeHtml(value)}</span>`;
+  }
+// END FINANCE BADGE - STATUS
+
+// SHOW FINANCE VALIDATION - ALERT
+  function showFinanceValidationAlert(type, message) {
+    const alert = document.getElementById('financeValidationAlert');
+    if (!alert) return;
+
+    alert.className = 'alert ' + (type === 'success' ? 'alert-success' : 'alert-error');
+    alert.innerText = message;
+    alert.classList.remove('hidden');
+
+    setTimeout(function() {
+      alert.classList.add('hidden');
+    }, 9000);
+  }
+// END SHOW FINANCE VALIDATION - ALERT
+
+// BATCH APPROVAL - CHECKED
+  function getCheckedFinanceTransactionIds() {
+    const checked = document.querySelectorAll('[data-finance-check="1"]:checked');
+
+    return Array.from(checked)
+      .map(input => input.value)
+      .filter(Boolean);
+  }
+// END BATCH APPROVAL - CHECKED
+
+// BATCH APPROVAL - TOGGLE
+  function toggleAllFinanceCheckboxes(checked) {
+    const boxes = document.querySelectorAll('[data-finance-check="1"]:not(:disabled)');
+
+    boxes.forEach(box => {
+      box.checked = checked;
+    });
+  }
+// END BATCH APPROVAL - TOGGLE
+
+// BATCH APPROVAL - SUBMIT
+  function submitBatchFinanceApproval() {
+    const ids = getCheckedFinanceTransactionIds();
+
+    if (!ids.length) {
+      showFinanceValidationAlert('error', 'Belum ada transaksi yang dichecklist.');
+      return;
+    }
+
+    const yakin = confirm(
+      'Approve ' + ids.length + ' transaksi terpilih?\n\n' +
+      'Pastikan pembayaran sudah dicek di rekening developer.'
+    );
+
+    if (!yakin) return;
+
+    processBatchFinanceApproval(ids);
+  }
+// END BATCH APPROVAL - SUBMIT
+
+  // BATCH APPROVAL - PROCESS
+  function processBatchFinanceApproval(ids) {
+    if (isSubmittingFinanceValidation) return;
+
+    isSubmittingFinanceValidation = true;
+
+    API.submitBatchFinanceApproval({
+      ids: ids,
+      catatanValidasi: 'Batch approval finance'
+    })
+      .then(function(result) {
+        isSubmittingFinanceValidation = false;
+
+        const skipped = result.skipped && result.skipped.length
+          ? '\n\nSkipped:\n' + result.skipped.join('\n')
+          : '';
+
+        alert(
+          (result.message || 'Batch approval selesai.') +
+          '\nBerhasil: ' + (result.successCount || 0) +
+          skipped
+        );
+
+        loadFinanceValidationList();
+
+        if (typeof loadManagerDashboard === 'function') {
+          loadManagerDashboard();
+        }
+
+        if (typeof loadLaporanTransaksi === 'function') {
+          loadLaporanTransaksi();
+        }
+      })
+      .catch(function(error) {
+        isSubmittingFinanceValidation = false;
+        showFinanceValidationAlert('error', 'Gagal batch approval: ' + error.message);
+      });
+  }
+// END BATCH APPROVAL - PROCESS
+
+
+</script>

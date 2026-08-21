@@ -1,0 +1,610 @@
+<script>
+  /**
+   * =========================================================
+   * STAGE 2F.3D.1 — MASTER KAVLING CONSUMER INTEGRATION
+   * READ-ONLY UI CONSUMER
+   * Version: 2F.3D.1-v1.0.0
+   * =========================================================
+   *
+   * CONTRACT:
+   * - Tidak menulis database.
+   * - Tidak mengubah submitTransaksi / Harga Deal / Finance / Mutation.
+   * - Mengonsumsi payload augmented dari getMasterKavling().
+   * - Product Type filter berasal dari MASTER_PRODUCT_TYPE_THR via Runtime Adapter.
+   * - UNIT_KIND adalah discriminator utama: KAVLING vs NUP.
+   * - NUP tidak dimasukkan ke Product Catalog; NUP difilter lewat Domain.
+   * - Legacy payload tetap menjadi fallback read-only bila field Stage 2F belum ada.
+   * - stage2fRuntimeEnabled tetap boleh OFF.
+   */
+
+  (function () {
+    "use strict";
+
+    const STATE = {
+      version: "2F.3D.1-v1.0.0",
+      catalogLoaded: false,
+      catalogLoading: null,
+      productCatalog: [],
+      catalogError: "",
+    };
+
+    function normalizeCode(value) {
+      return String(value == null ? "" : value)
+        .trim()
+        .toUpperCase();
+    }
+
+    function normalizeText(value) {
+      return String(value == null ? "" : value).trim();
+    }
+
+    function getUnitKind(row) {
+      const canonical = normalizeCode(row && row.unitKind);
+      if (canonical === "KAVLING" || canonical === "NUP") return canonical;
+
+      // Compatibility only. Consumer never writes this inference back to DB.
+      const legacyType = normalizeCode(row && row.type);
+      const idKavling = normalizeCode(row && row.idKavling);
+      const blok = normalizeCode(row && row.blok);
+
+      if (
+        legacyType === "NUP" ||
+        blok === "NUP" ||
+        /^THR-NUP-\d+$/i.test(idKavling)
+      ) {
+        return "NUP";
+      }
+
+      return "KAVLING";
+    }
+
+    function getDomainLabel(row) {
+      const kind = getUnitKind(row);
+      if (kind === "NUP") return "Hak Pilih NUP";
+      if (kind === "KAVLING") return "Kavling Fisik";
+      return "Legacy";
+    }
+
+    function getTypeLabel(row) {
+      if (getUnitKind(row) === "NUP") return "Hak Pilih NUP";
+      return (
+        normalizeText(row && row.typeName) ||
+        normalizeText(row && row.type) ||
+        "-"
+      );
+    }
+
+    function getTypeCode(row) {
+      return normalizeCode(row && row.typeCode);
+    }
+
+    function getLegalLabel(row) {
+      if (getUnitKind(row) === "NUP") return "—";
+
+      return (
+        normalizeText(row && row.legalStatusDisplayName) ||
+        normalizeText(row && row.legalStatusName) ||
+        normalizeText(row && row.legalStatusCode) ||
+        "Belum Diklasifikasikan"
+      );
+    }
+
+    function getPriceSchemeLabel(row) {
+      if (getUnitKind(row) === "NUP") return "—";
+      return normalizeText(row && row.priceSchemeId) || "—";
+    }
+
+    function getLuasLabel(row) {
+      if (getUnitKind(row) === "NUP") return "—";
+      return formatNumber(Number(row && row.luas) || 0) + " m²";
+    }
+
+    function getResolutionLabel(row) {
+      if (row && row.stage2fContractValid === true) {
+        const source = normalizeCode(row.stage2fResolutionSource);
+        if (source === "NUP_PRESALES") return "Stage 2F · Presales";
+        if (source === "STAGE2F") return "Stage 2F";
+        if (source === "SNAPSHOT") return "Stage 2F · Snapshot";
+        return "Stage 2F";
+      }
+
+      if (row && row.stage2fContractValid === false) {
+        return "Contract Error";
+      }
+
+      return "Legacy";
+    }
+
+    function lookupCatalogByCode(code) {
+      const normalized = normalizeCode(code);
+      return (
+        STATE.productCatalog.find(
+          (item) => normalizeCode(item.typeCode) === normalized,
+        ) || null
+      );
+    }
+
+    function matchesTypeFilter(row, selectedTypeCode) {
+      const selected = normalizeCode(selectedTypeCode);
+      if (!selected) return true;
+
+      // Product type only applies to physical kavling.
+      if (getUnitKind(row) !== "KAVLING") return false;
+
+      const canonicalCode = getTypeCode(row);
+      if (canonicalCode) return canonicalCode === selected;
+
+      // Backward-compatible display-name fallback.
+      const catalogItem = lookupCatalogByCode(selected);
+      if (!catalogItem) return false;
+
+      const legacyType = normalizeCode(row && row.type);
+      const typeName = normalizeCode(
+        catalogItem.typeName || catalogItem.displayName,
+      );
+
+      return legacyType === typeName;
+    }
+
+    function buildSearchText(row) {
+      const values = [
+        row && row.rawSearchText,
+        row && row.idKavling,
+        row && row.idProject,
+        row && row.blok,
+        row && row.noKavling,
+        row && row.noSiteplan,
+        row && row.type,
+        row && row.typeCode,
+        row && row.typeName,
+        row && row.unitKind,
+        getDomainLabel(row),
+        row && row.legalStatusCode,
+        row && row.legalStatusName,
+        row && row.legalStatusDisplayName,
+        row && row.priceSchemeId,
+        row && row.statusKavling,
+        row && row.view,
+        row && row.akses,
+        row && row.statusValidasi,
+      ];
+
+      return values
+        .map((value) => normalizeText(value))
+        .join(" ")
+        .toLowerCase();
+    }
+
+    function hydrateProductTypeFilter() {
+      const select = document.getElementById("typeFilter");
+      if (!select) return;
+
+      const currentValue = normalizeCode(select.value);
+
+      let html = '<option value="">Semua Type Kavling</option>';
+
+      STATE.productCatalog.forEach((item) => {
+        const code = normalizeCode(item.typeCode);
+        const label =
+          normalizeText(item.displayName) ||
+          normalizeText(item.typeName) ||
+          code;
+
+        html +=
+          '<option value="' +
+          escapeHtml(code) +
+          '">' +
+          escapeHtml(label) +
+          "</option>";
+      });
+
+      select.innerHTML = html;
+
+      if (
+        currentValue &&
+        STATE.productCatalog.some(
+          (item) => normalizeCode(item.typeCode) === currentValue,
+        )
+      ) {
+        select.value = currentValue;
+      } else {
+        select.value = "";
+      }
+    }
+
+    function setCatalogStatus(message, isError) {
+      const el = document.getElementById("masterKavlingCatalogStatusTHR");
+      if (!el) return;
+
+      el.innerText = message || "";
+      el.style.display = message ? "" : "none";
+
+      if (isError) {
+        el.setAttribute("data-state", "error");
+      } else {
+        el.setAttribute("data-state", "ready");
+      }
+    }
+
+    async function loadStage2FMasterKavlingCatalogTHR(force) {
+      if (STATE.catalogLoaded && !force) {
+        hydrateProductTypeFilter();
+        return STATE.productCatalog;
+      }
+
+      if (STATE.catalogLoading && !force) {
+        return STATE.catalogLoading;
+      }
+
+      setCatalogStatus("Memuat Product Catalog Stage 2F…", false);
+
+      STATE.catalogLoading = Promise.resolve()
+        .then(() => {
+          if (
+            typeof API !== "undefined" &&
+            API &&
+            typeof API.getRuntimeProductCatalogTHR === "function"
+          ) {
+            return API.getRuntimeProductCatalogTHR({
+              includeInactive: false,
+              includeUnsellable: false,
+            });
+          }
+
+          return runServer("getRuntimeProductCatalogTHR", {
+            includeInactive: false,
+            includeUnsellable: false,
+          });
+        })
+        .then((catalog) => {
+          STATE.productCatalog = Array.isArray(catalog) ? catalog : [];
+          STATE.catalogLoaded = true;
+          STATE.catalogError = "";
+
+          hydrateProductTypeFilter();
+
+          setCatalogStatus(
+            "Product Catalog aktif · " +
+              STATE.productCatalog.length +
+              " type dari database",
+            false,
+          );
+
+          if (typeof window.renderKavlingTable === "function") {
+            window.renderKavlingTable();
+          }
+
+          return STATE.productCatalog;
+        })
+        .catch((error) => {
+          STATE.catalogLoaded = false;
+          STATE.catalogError =
+            error && error.message ? error.message : String(error || "");
+
+          console.error("[STAGE 2F.3D.1][CATALOG_ERROR]", error);
+
+          // Important: table remains usable through legacy fallback.
+          setCatalogStatus(
+            "Catalog Stage 2F gagal dimuat · tampilan tetap memakai compatibility data",
+            true,
+          );
+
+          return [];
+        })
+        .finally(() => {
+          STATE.catalogLoading = null;
+        });
+
+      return STATE.catalogLoading;
+    }
+
+    window.loadStage2FMasterKavlingCatalogTHR =
+      loadStage2FMasterKavlingCatalogTHR;
+
+    /**
+     * Override ONLY the read-only Master Kavling renderer.
+     * Legacy write/business functions are untouched.
+     */
+    window.renderKavlingTable = function renderKavlingTableStage2FTHR() {
+      const search =
+        document.getElementById("searchInput")?.value.toLowerCase().trim() ||
+        "";
+      const unitKind = document.getElementById("unitKindFilter")?.value || "";
+      const typeCode = document.getElementById("typeFilter")?.value || "";
+      const status = document.getElementById("statusFilter")?.value || "";
+
+      let rows =
+        typeof appData !== "undefined" &&
+        appData &&
+        Array.isArray(appData.kavling)
+          ? appData.kavling.slice()
+          : [];
+
+      rows = rows.filter((row) => {
+        const matchSearch = !search || buildSearchText(row).includes(search);
+
+        const matchUnitKind =
+          !unitKind || getUnitKind(row) === normalizeCode(unitKind);
+
+        const matchType = matchesTypeFilter(row, typeCode);
+
+        const matchStatus = !status || row.statusKavling === status;
+
+        return matchSearch && matchUnitKind && matchType && matchStatus;
+      });
+
+      const physicalCount = rows.filter(
+        (row) => getUnitKind(row) === "KAVLING",
+      ).length;
+
+      const nupCount = rows.filter((row) => getUnitKind(row) === "NUP").length;
+
+      const countEl = document.getElementById("kavlingCount");
+      if (countEl) {
+        countEl.innerText =
+          "Menampilkan " +
+          rows.length +
+          " data master · " +
+          physicalCount +
+          " kavling fisik · " +
+          nupCount +
+          " hak pilih NUP";
+      }
+
+      const target = document.getElementById("kavlingTable");
+      if (!target) return;
+
+      if (!rows.length) {
+        target.innerHTML =
+          '<div class="empty">Tidak ada data master yang cocok dengan filter.</div>';
+        return;
+      }
+
+      let tableHtml = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Blok / No</th>
+              <th>Domain</th>
+              <th>Type</th>
+              <th>Legalitas</th>
+              <th>Price Scheme</th>
+              <th>Luas</th>
+              <th>Status</th>
+              <th>View</th>
+              <th>Akses</th>
+              <th>Validasi</th>
+            </tr>
+          </thead>
+          <tbody>
+    `;
+
+      let mobileHtml = '<div class="mobile-list">';
+
+      rows.forEach((row) => {
+        const domainLabel = getDomainLabel(row);
+        const typeLabel = getTypeLabel(row);
+        const legalLabel = getLegalLabel(row);
+        const schemeLabel = getPriceSchemeLabel(row);
+        const luasLabel = getLuasLabel(row);
+        const resolutionLabel = getResolutionLabel(row);
+
+        const blokNo =
+          row.blokNoKavling ||
+          [row.blok, row.noKavling].filter(Boolean).join("-") ||
+          "-";
+
+        tableHtml += `
+        <tr>
+          <td>
+            <strong>${escapeHtml(row.idKavling)}</strong>
+            <div class="muted">${escapeHtml(resolutionLabel)}</div>
+          </td>
+          <td>
+            <strong>${escapeHtml(blokNo)}</strong>
+            <div class="muted">Siteplan: ${escapeHtml(row.noSiteplan || "-")}</div>
+          </td>
+          <td>${escapeHtml(domainLabel)}</td>
+          <td>
+            ${escapeHtml(typeLabel)}
+            ${
+              getTypeCode(row)
+                ? '<div class="muted">' +
+                  escapeHtml(getTypeCode(row)) +
+                  "</div>"
+                : ""
+            }
+          </td>
+          <td>${escapeHtml(legalLabel)}</td>
+          <td>${escapeHtml(schemeLabel)}</td>
+          <td>${escapeHtml(luasLabel)}</td>
+          <td>${statusBadge(row.statusKavling)}</td>
+          <td>${escapeHtml(row.view)}</td>
+          <td>${escapeHtml(row.akses)}</td>
+          <td>
+            ${escapeHtml(row.statusValidasi)}
+            <div class="muted">${escapeHtml(row.lastUpdate)}</div>
+          </td>
+        </tr>
+      `;
+
+        mobileHtml += `
+        <div class="kavling-card">
+          <div class="kavling-card-top">
+            <div>
+              <div class="kavling-id">${escapeHtml(blokNo)}</div>
+              <div class="kavling-sub">
+                ${escapeHtml(row.idKavling)} · ${escapeHtml(domainLabel)}
+              </div>
+            </div>
+            <div>${statusBadge(row.statusKavling)}</div>
+          </div>
+
+          <div class="kavling-grid">
+            <div>
+              <div class="mini-label">Type</div>
+              <div class="mini-value">${escapeHtml(typeLabel)}</div>
+            </div>
+
+            <div>
+              <div class="mini-label">Legalitas</div>
+              <div class="mini-value">${escapeHtml(legalLabel)}</div>
+            </div>
+
+            <div>
+              <div class="mini-label">Price Scheme</div>
+              <div class="mini-value">${escapeHtml(schemeLabel)}</div>
+            </div>
+
+            <div>
+              <div class="mini-label">Luas</div>
+              <div class="mini-value">${escapeHtml(luasLabel)}</div>
+            </div>
+
+            <div>
+              <div class="mini-label">View</div>
+              <div class="mini-value">${escapeHtml(row.view)}</div>
+            </div>
+
+            <div>
+              <div class="mini-label">Akses</div>
+              <div class="mini-value">${escapeHtml(row.akses)}</div>
+            </div>
+
+            <div>
+              <div class="mini-label">Validasi</div>
+              <div class="mini-value">${escapeHtml(row.statusValidasi)}</div>
+            </div>
+
+            <div>
+              <div class="mini-label">Runtime</div>
+              <div class="mini-value">${escapeHtml(resolutionLabel)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+      });
+
+      tableHtml += "</tbody></table></div>";
+      mobileHtml += "</div>";
+
+      target.innerHTML = tableHtml + mobileHtml;
+    };
+
+    /**
+     * Browser-side read-only verification.
+     * Run from DevTools Console if needed:
+     * verifyStage2FMasterKavlingConsumerTHR()
+     */
+    window.verifyStage2FMasterKavlingConsumerTHR =
+      function verifyStage2FMasterKavlingConsumerTHR() {
+        const rows =
+          typeof appData !== "undefined" &&
+          appData &&
+          Array.isArray(appData.kavling)
+            ? appData.kavling
+            : [];
+
+        const result = {
+          stage: "2F.3D.1",
+          version: STATE.version,
+          mode: "BROWSER_VERIFY_READ_ONLY",
+          status: "",
+          success: true,
+          catalog: {
+            loaded: STATE.catalogLoaded,
+            products: STATE.productCatalog.length,
+            codes: STATE.productCatalog.map((x) => x.typeCode),
+            error: STATE.catalogError,
+          },
+          payload: {
+            rows: rows.length,
+            augmented: 0,
+            contractValid: 0,
+            nup: 0,
+            kavling: 0,
+            legacyFallback: 0,
+            errors: 0,
+          },
+          ui: {
+            unitKindFilterExists: !!document.getElementById("unitKindFilter"),
+            typeFilterExists: !!document.getElementById("typeFilter"),
+            typeFilterOptions:
+              document.getElementById("typeFilter")?.options?.length || 0,
+          },
+          errorSamples: [],
+        };
+
+        rows.forEach((row) => {
+          const augmented =
+            Object.prototype.hasOwnProperty.call(row, "unitKind") &&
+            Object.prototype.hasOwnProperty.call(row, "typeCode") &&
+            Object.prototype.hasOwnProperty.call(row, "priceSchemeId");
+
+          if (augmented) result.payload.augmented++;
+          if (row.stage2fContractValid === true) result.payload.contractValid++;
+
+          const kind = getUnitKind(row);
+          if (kind === "NUP") result.payload.nup++;
+          if (kind === "KAVLING") result.payload.kavling++;
+
+          if (
+            normalizeCode(row.stage2fResolutionSource) === "LEGACY_FALLBACK" ||
+            !augmented
+          ) {
+            result.payload.legacyFallback++;
+          }
+
+          if (row.stage2fContractValid === false) {
+            result.payload.errors++;
+            if (result.errorSamples.length < 20) {
+              result.errorSamples.push({
+                idKavling: row.idKavling || "",
+                unitKind: row.unitKind || "",
+                type: row.type || "",
+                errors: row.stage2fContractErrors || [],
+              });
+            }
+          }
+        });
+
+        result.success =
+          result.catalog.loaded === true &&
+          result.catalog.products > 0 &&
+          result.payload.errors === 0 &&
+          result.ui.unitKindFilterExists &&
+          result.ui.typeFilterExists;
+
+        result.status = result.success ? "PASS" : "FAIL";
+
+        console.log(
+          "[STAGE 2F.3D.1][BROWSER_VERIFY] " + JSON.stringify(result),
+        );
+
+        return result;
+      };
+
+    // Load catalog after DOM is available. Initial legacy load remains untouched.
+    document.addEventListener("DOMContentLoaded", function () {
+      setTimeout(function () {
+        loadStage2FMasterKavlingCatalogTHR(false);
+      }, 180);
+    });
+
+    // Wrap navigation only to refresh catalog when Master Kavling is opened.
+    const legacyShowPage = window.showPage;
+    if (typeof legacyShowPage === "function") {
+      window.showPage = function stage2FShowPageWrapperTHR(pageName, button) {
+        const result = legacyShowPage.apply(this, arguments);
+
+        if (pageName === "kavling") {
+          loadStage2FMasterKavlingCatalogTHR(false);
+        }
+
+        return result;
+      };
+    }
+  })();
+</script>
